@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Lost and Found Application">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0f6b6b"/>
+      <stop offset="1" stop-color="#0b4f50"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <g fill="none" stroke="#ffffff" stroke-linecap="round">
+    <circle cx="220" cy="210" r="92" stroke-width="34"/>
+    <path d="M286 278l86 86" stroke-width="40"/>
+  </g>
+  <path d="M220 132c-40 0-72 32-72 72 0 54 72 116 72 116s72-62 72-116c0-40-32-72-72-72z" fill="#f4b755"/>
+  <circle cx="220" cy="204" r="26" fill="#0b4f50"/>
+</svg>

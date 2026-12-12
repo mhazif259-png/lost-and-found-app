@@ -1,0 +1,40 @@
+{
+  "name": "lost-and-found-app",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Secure, database-backed Lost & Found platform with AI assistance, matching, claims and handovers.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "migrate": "node -r dotenv/config ./node_modules/node-pg-migrate/bin/node-pg-migrate.js up -m migrations",
+    "migrate:down": "node -r dotenv/config ./node_modules/node-pg-migrate/bin/node-pg-migrate.js down -m migrations",
+    "db:create": "node scripts/create-db.js",
+    "db:dev": "node scripts/dev-db.js",
+    "verify": "node scripts/verify.js",
+    "test": "node --test tests/matching.test.js tests/api.test.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.3",
+    "compression": "^1.8.2",
+    "connect-pg-simple": "^10.0.0",
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.5",
+    "express-session": "^1.19.0",
+    "helmet": "^9.0.0",
+    "multer": "^2.5.0",
+    "node-pg-migrate": "^9.0.1",
+    "nodemailer": "^10.6.5",
+    "pg": "^8.23.1",
+    "qrcode": "^1.5.4",
+    "sharp": "^0.35.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "embedded-postgres": "^17.12.0-beta.19"
+  }
+}

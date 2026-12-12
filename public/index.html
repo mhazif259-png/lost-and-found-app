@@ -1,0 +1,2084 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lost &amp; Found Application</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Report lost items, register found items, see explainable matches, and arrange a safe verified handover.">
+<meta name="theme-color" content="#0f6b6b">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=Instrument+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<style>
+:root{--bg:#f6f8f7;--card:#fff;--ink:#10282c;--mut:#5b7074;--line:#dbe4e2;--pri:#0f6b6b;--pri2:#0b4f50;--amb:#f0a22e;--ok:#1d7f4e;--bad:#b3392f;--grad:#eef3f2;box-sizing:border-box}
+*{box-sizing:border-box}
+html[data-theme=dark]{--bg:#0c1a1c;--card:#132a2d;--ink:#e8f2f0;--mut:#9ab3b3;--line:#244245;--pri:#3fc1b6;--pri2:#2fa399;--amb:#f4b755;--ok:#5bd39a;--bad:#ff8c80;--grad:#0e1b1d}
+html[data-theme=light]{--bg:#f6f8f7;--card:#fff;--ink:#10282c;--mut:#5b7074;--line:#dbe4e2;--pri:#0f6b6b;--pri2:#0b4f50;--amb:#f0a22e;--ok:#1d7f4e;--bad:#b3392f;--grad:#eef3f2}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'Instrument Sans',system-ui,sans-serif;overflow-x:hidden}
+
+/* ===== Premium animated background mesh ===== */
+.bg-mesh{position:fixed;inset:0;z-index:-1;opacity:.55;pointer-events:none;overflow:hidden}
+.mesh-blob{position:absolute;border-radius:50%;filter:blur(60px);opacity:.7;animation:mesh 14s ease-in-out infinite alternate}
+.mesh-blob:nth-child(1){top:-10%;left:-10%;width:55vw;height:55vw;background:var(--pri);animation-delay:0s}
+.mesh-blob:nth-child(2){bottom:-10%;right:-10%;width:50vw;height:50vw;background:var(--amb);animation-delay:4s}
+.mesh-blob:nth-child(3){top:20%;right:15%;width:40vw;height:40vw;background:var(--pri2);animation-delay:8s}
+@keyframes mesh{0%{transform:translate(0,0) scale(1)}100%{transform:translate(6vw,-4vw) scale(1.15)}}
+
+/* ===== Premium button animations ===== */
+.btn{position:relative;overflow:hidden;background:var(--pri);color:#fff;border:0;border-radius:10px;padding:10px 16px;font:600 15px inherit;cursor:pointer;text-decoration:none;display:inline-block;text-align:center;transition:transform .12s ease,box-shadow .2s ease,filter .2s ease}
+.btn::after{content:'';position:absolute;inset:0;background:linear-gradient(135deg,rgba(255,255,255,.35),rgba(255,255,255,0) 60%);transform:translateX(-120%);transition:transform .45s ease}
+.btn:hover{filter:brightness(1.08);transform:translateY(-1px);box-shadow:0 10px 26px color-mix(in srgb,var(--pri) 45%,transparent)}
+.btn:active{transform:translateY(0) scale(.975);box-shadow:0 4px 10px color-mix(in srgb,var(--pri) 30%,transparent)}
+.btn:hover::after{transform:translateX(120%)}
+.btn:disabled{opacity:.6;cursor:not-allowed;filter:none;box-shadow:none;transform:none}
+.btn.s{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.a{background:var(--amb);color:#2a1b00}
+.btn.d{background:var(--bad)}
+.btn.xs{padding:5px 10px;font-size:13px;border-radius:8px}
+
+/* ===== Glass cards ===== */
+.card{background:color-mix(in srgb,var(--card) 88%,transparent);border:1px solid color-mix(in srgb,var(--line) 70%,transparent);border-radius:16px;padding:20px;box-shadow:0 6px 20px #0000000a;backdrop-filter:blur(6px);transition:transform .25s ease,box-shadow .25s ease}
+.card:hover{transform:translateY(-2px);box-shadow:0 14px 34px #00000012}
+
+/* ===== Claim card styling ===== */
+.claim-card{border:2px solid var(--pri);border-radius:16px;padding:18px;background:color-mix(in srgb,var(--pri) 8%,var(--card));margin-top:14px;box-shadow:0 8px 24px color-mix(in srgb,var(--pri) 12%,transparent)}
+.claim-card h3{color:var(--pri2);font-size:20px}
+.claim-question{display:flex;gap:8px;align-items:flex-start;margin:10px 0;padding:12px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.q-tag{font:700 12px 'Bricolage Grotesque',sans-serif;letter-spacing:.08em;color:var(--pri);text-transform:uppercase;flex-shrink:0}
+.q-text{flex:1;color:var(--ink)}
+.claim-btn{background:var(--pri);font-size:16px;padding:14px}
+.claim-btn:hover{filter:brightness(1.1);transform:translateY(-2px);box-shadow:0 12px 28px color-mix(in srgb,var(--pri) 40%,transparent)}
+.claim-btn:active{transform:translateY(0) scale(.98)}
+
+/* ===== Scroll reveal animations ===== */
+.reveal{opacity:0;transform:translateY(22px);transition:opacity .7s ease,transform .7s ease}
+.reveal.show{opacity:1;transform:none}
+.reveal:nth-child(2){transition-delay:.08s}
+.reveal:nth-child(3){transition-delay:.16s}
+.reveal:nth-child(4){transition-delay:.24s}
+
+/* ===== Touch feedback ===== */
+.touch{transition:transform .08s ease}
+.touch:active{transform:scale(.96)}
+
+/* ===== Notification toast animations ===== */
+.toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,80px) scale(.9);background:var(--ink);color:var(--bg);padding:11px 20px;border-radius:12px;z-index:99;max-width:min(560px,94vw);text-align:center;box-shadow:0 14px 38px #0004;font:500 14px inherit;opacity:0;pointer-events:none;transition:transform .35s cubic-bezier(.2,.8,.2,1),opacity .35s ease,bottom .35s ease}
+.toast.show{transform:translate(-50%,0) scale(1);opacity:1;pointer-events:auto}
+.toast.dismiss{transform:translate(-50%,90px) scale(.9);opacity:0}
+
+/* ===== Smooth page transitions ===== */
+#app{opacity:0;transition:opacity .35s ease}
+#app.ready{opacity:1}
+
+/* ===== Preserve reduced motion ===== */
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}.btn::after{display:none}.mesh-blob{animation:none}}
+h1,h2,h3{font-family:'Bricolage Grotesque',system-ui,sans-serif;line-height:1.1;margin:0 0 .5em}
+a{color:var(--pri)}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid color-mix(in srgb,var(--pri) 55%,transparent);outline-offset:2px}
+header{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);z-index:5}
+nav{max-width:1080px;margin:auto;display:flex;gap:6px;align-items:center;padding:10px 16px;flex-wrap:wrap}
+nav .logo{font:800 20px 'Bricolage Grotesque',sans-serif;margin-right:auto;text-decoration:none;color:var(--ink)}
+nav a.l{padding:6px 10px;border-radius:8px;text-decoration:none;color:var(--mut);font-size:14px}
+nav a.l.on{background:var(--card);color:var(--ink);border:1px solid var(--line)}
+.badge{display:inline-block;min-width:18px;padding:1px 6px;border-radius:99px;background:var(--bad);color:#fff;font-size:11px;line-height:16px;text-align:center;margin-left:4px}
+main{max-width:1080px;margin:auto;padding:24px 16px 80px}
+.btn{background:var(--pri);color:#fff;border:0;border-radius:10px;padding:10px 16px;font:600 15px inherit;cursor:pointer;text-decoration:none;display:inline-block;text-align:center}
+.btn:hover{filter:brightness(1.06)}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+.btn.s{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.a{background:var(--amb);color:#2a1b00}
+.btn.d{background:var(--bad)}
+.btn.xs{padding:5px 10px;font-size:13px;border-radius:8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
+label{display:block;font-weight:600;margin:12px 0 4px;font-size:14px}
+input,select,textarea{width:100%;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:inherit}
+input[type=checkbox]{width:auto;margin-right:6px}
+textarea{resize:vertical}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.row>*{flex:1 1 180px}
+.row.tight>*{flex:0 0 auto}
+.mut{color:var(--mut);font-size:14px}
+.small{font-size:13px}
+.tag{display:inline-block;font-size:12px;padding:2px 9px;border-radius:99px;border:1px solid var(--line);color:var(--mut);margin:0 4px 4px 0}
+.tag.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,var(--line))}
+.tag.bad{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 40%,var(--line))}
+.tag.am{color:#8a5a00;border-color:color-mix(in srgb,var(--amb) 50%,var(--line))}
+.tag.pr{color:var(--pri);border-color:color-mix(in srgb,var(--pri) 40%,var(--line))}
+.tag.proof{color:var(--pri);border-color:color-mix(in srgb,var(--pri) 40%,var(--line))}
+.hero{padding:40px 0 28px}
+.hero h1{font-size:clamp(34px,7vw,64px);max-width:15ch}
+.hero p{max-width:52ch;color:var(--mut);font-size:18px}
+.flow{display:flex;flex-wrap:wrap;gap:6px;margin:14px 0}
+.flow span{padding:4px 10px;border-radius:99px;background:var(--card);border:1px solid var(--line);font-size:13px}
+.flow span.on{background:var(--pri);color:#fff}
+.stat b{font:800 34px 'Bricolage Grotesque',sans-serif;display:block}
+.bar{height:8px;border-radius:9px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--pri)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:10px;z-index:99;max-width:min(520px,92vw);text-align:center;box-shadow:0 8px 26px #0003}
+.empty{text-align:center;padding:40px 10px;color:var(--mut)}
+.otp{font:800 34px 'Bricolage Grotesque';letter-spacing:.2em}
+.fab{position:fixed;right:18px;bottom:18px;width:58px;height:58px;border-radius:50%;border:0;background:var(--pri);color:white;cursor:pointer;z-index:20;font-size:25px;box-shadow:0 8px 22px #0003}
+.dock{position:fixed;top:0;right:0;bottom:0;width:min(390px,100vw);background:var(--card);border-left:1px solid var(--line);z-index:30;display:flex;flex-direction:column;transform:translateX(105%);transition:transform .3s;padding-top:env(safe-area-inset-top,0px);box-shadow:-12px 0 32px #0002}
+.dock.open{transform:none}
+.dock .hd{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.dock .hd b{margin-right:auto}
+#plog{flex:1;overflow:auto;padding:14px 16px;white-space:pre-wrap}
+#plog p{margin:0 0 12px}
+.dock form{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line)}
+.voice-btn{background:var(--pri2);color:white;border:0;border-radius:10px;padding:10px 13px;cursor:pointer}
+.notice{border:1px solid color-mix(in srgb,var(--pri) 35%,var(--line));background:color-mix(in srgb,var(--pri) 7%,var(--card));border-radius:12px;padding:12px 14px;margin:12px 0;font-size:14px}
+.notice.warn{border-color:color-mix(in srgb,var(--amb) 55%,var(--line));background:color-mix(in srgb,var(--amb) 10%,var(--card))}
+.notice.bad{border-color:color-mix(in srgb,var(--bad) 45%,var(--line));background:color-mix(in srgb,var(--bad) 8%,var(--card))}
+.devcode{font:700 20px ui-monospace,monospace;letter-spacing:2px;background:var(--bg);border:1px dashed var(--line);padding:8px 12px;border-radius:8px;display:inline-block}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}
+.tabs button{background:var(--card);border:1px solid var(--line);border-radius:99px;padding:7px 14px;cursor:pointer;color:var(--mut);font:inherit}
+.tabs button.on{background:var(--pri);border-color:var(--pri);color:#fff}
+.tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--card)}
+table{border-collapse:collapse;width:100%;min-width:720px;font-size:14px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);background:color-mix(in srgb,var(--bg) 60%,var(--card))}
+tr:last-child td{border-bottom:0}
+.chatbox{max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg);display:flex;flex-direction:column;gap:8px}
+.msg{max-width:85%;padding:8px 12px;border-radius:12px;background:var(--card);border:1px solid var(--line);white-space:pre-wrap}
+.msg.me{align-self:flex-end;background:color-mix(in srgb,var(--pri) 14%,var(--card))}
+.msg .who{font-size:11px;color:var(--mut);display:block;margin-bottom:2px}
+.map{height:230px;border-radius:12px;border:1px solid var(--line);margin-top:10px;background:var(--bg);z-index:0}
+.skeleton{height:90px;border-radius:12px;background:linear-gradient(90deg,var(--card),color-mix(in srgb,var(--line) 45%,var(--card)),var(--card));background-size:200% 100%;animation:sh 1.2s infinite}
+@keyframes sh{0%{background-position:200% 0}100%{background-position:-200% 0}}
+.photo-preview{max-width:180px;border-radius:10px;margin-top:8px;border:1px solid var(--line)}
+.chart{display:flex;align-items:flex-end;gap:6px;height:130px;padding:10px 0;border-bottom:1px solid var(--line)}
+.chart div{flex:1;min-width:8px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px;height:100%}
+.chart i{display:block;border-radius:4px 4px 0 0;background:var(--pri)}
+.chart em{font-style:normal;font-size:10px;color:var(--mut);text-align:center}
+.footer{border-top:1px solid var(--line);margin-top:40px;padding:20px 0 0;color:var(--mut);font-size:13px}
+.footer a{margin-right:14px}
+.code{font:13px ui-monospace,monospace;background:var(--bg);border:1px solid var(--line);padding:2px 6px;border-radius:6px}
+.handover-code{font:800 26px ui-monospace,monospace;letter-spacing:4px;background:var(--bg);border:1px dashed var(--pri);padding:10px 14px;border-radius:10px;display:inline-block;margin:6px 0}
+.scoreline{display:flex;align-items:center;gap:10px}
+.scoreline .bar{flex:1}
+.actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+details summary{cursor:pointer;font-weight:600;margin:8px 0}
+.pill{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;border:1px solid var(--line);color:var(--mut)}
+.pill.submitted{color:#8a5a00;border-color:var(--amb)}
+.pill.approved{color:var(--ok);border-color:var(--ok)}
+.pill.rejected,.pill.cancelled{color:var(--bad);border-color:var(--bad)}
+.pill.completed{color:var(--pri);border-color:var(--pri)}
+#cmAttach{display:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+@media(max-width:640px){
+ nav{gap:4px;padding:8px 12px}
+ nav .logo{font-size:17px;width:100%;margin-bottom:4px}
+ nav a.l{font-size:13px;padding:5px 8px}
+ main{padding:18px 12px 70px}
+ .hero{padding:24px 0 18px}
+ .hero p{font-size:16px}
+ .tablewrap{border-radius:8px}
+ .card{padding:14px}
+ .dock{width:100vw}
+ .row>*{flex:1 1 100%}
+ .row.tight>*{flex:0 0 auto}
+ .stat b{font-size:28px}
+}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="bg-mesh" aria-hidden="true">
+  <div class="mesh-blob"></div><div class="mesh-blob"></div><div class="mesh-blob"></div>
+</div>
+<header><nav id="nav" aria-label="Main navigation"></nav></header>
+<main id="app" aria-live="polite"></main>
+<div id="t"></div>
+
+<button class="fab" id="fab" type="button" title="Open AI Assistant" aria-label="Open AI Assistant">💬</button>
+<aside class="dock" id="dock" aria-label="AI assistant">
+ <div class="hd">
+  <b>Lost &amp; Found AI</b>
+  <button type="button" class="voice-btn" id="dockVoice">🔊 Voice</button>
+  <button type="button" class="btn s" id="closeDock" aria-label="Close assistant">✕</button>
+ </div>
+ <div id="plog" role="log" aria-live="polite"><p class="mut">Hello! How can I help you?</p></div>
+ <form id="pcb">
+  <input id="pcm" maxlength="500" placeholder="Type your question..." required aria-label="Message">
+  <button type="button" class="voice-btn" id="micDock" aria-label="Voice input">🎤</button>
+  <button class="btn">Send</button>
+ </form>
+</aside>
+
+<script>
+'use strict';
+/* ============================================================
+   Lost & Found — frontend
+   The design, navigation, AI assistant, voice and QR features
+   from the original app are kept. Data now lives in PostgreSQL
+   and is reached through the REST API.
+   ============================================================ */
+
+const $ = (s, root = document) => root.querySelector(s);
+const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const CATS = ['Wallet', 'Phone', 'Keys', 'Bag', 'Electronics', 'Documents', 'Jewellery', 'Clothing', 'Other'];
+const opt = (a, v) => a.map((x) => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('');
+const fmt = (t) => { if (!t) return '—'; const d = new Date(t); return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }); };
+const fmtDay = (t) => { if (!t) return '—'; const d = new Date(t); return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString([], { month: 'short', day: 'numeric' }); };
+const isoLocal = (d = new Date()) => { const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000); return z.toISOString().slice(0, 16); };
+const OLD_KEY = 'findback.v1';
+const MIGRATED_KEY = 'findback.v1.migrated';
+
+const state = {
+  me: null, csrf: '', config: {}, unread: 0, items: [], notifications: [], sse: null,
+  pending: null, authTab: 'login', forgot: false, adminTab: 'overview', adminUserEdit: null,
+  adminQ: '', claimPoll: null, chat: [], renderSeq: 0, leaflet: null, booted: false
+};
+
+function toast(message, ms = 3200) {
+  const e = document.createElement('div');
+  e.className = 'toast';
+  e.setAttribute('role', 'status');
+  e.textContent = message;
+  document.body.append(e);
+  requestAnimationFrame(() => e.classList.add('show'));
+  setTimeout(() => { e.classList.remove('show'); e.classList.add('dismiss'); setTimeout(() => e.remove(), 350); }, ms);
+}
+
+/* ---------------- API helper with CSRF ---------------- */
+async function api(path, options = {}) {
+  const method = (options.method || 'GET').toUpperCase();
+  const headers = { Accept: 'application/json', ...(options.headers || {}) };
+  const isForm = options.body instanceof FormData;
+  if (options.body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
+  if (!['GET', 'HEAD'].includes(method)) headers['X-CSRF-Token'] = state.csrf;
+
+  let response;
+  try {
+    response = await fetch(path, {
+      method,
+      headers,
+      credentials: 'same-origin',
+      body: options.body === undefined ? undefined : (isForm ? options.body : JSON.stringify(options.body))
+    });
+  } catch {
+    throw new Error('Cannot reach the server. Check that npm start is running.');
+  }
+
+  let data = {};
+  try { data = await response.json(); } catch { data = {}; }
+  if (data.csrfToken) state.csrf = data.csrfToken;
+  if (data.user !== undefined && path === '/api/auth/me') state.me = data.user;
+
+  if (response.status === 403 && /security token/i.test(data.error || '') && !options.retried) {
+    await refreshMe();
+    return api(path, { ...options, retried: true });
+  }
+  if (response.status === 401 && path !== '/api/auth/me') {
+    await refreshMe();
+  }
+  if (!response.ok) {
+    const error = new Error(data.error || `Request failed (${response.status})`);
+    error.status = response.status;
+    error.data = data;
+    throw error;
+  }
+  return data;
+}
+
+async function refreshMe() {
+  try {
+    const r = await fetch('/api/auth/me', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+    const data = await r.json();
+    state.me = data.user || null;
+    state.csrf = data.csrfToken || state.csrf;
+    state.unread = data.unreadNotifications || 0;
+    state.config = data.config || {};
+  } catch {
+    state.me = null;
+  }
+  return state.me;
+}
+
+const isAdmin = () => Boolean(state.me?.roles?.includes('administrator'));
+const isStaff = () => Boolean(state.me?.roles?.includes('org_staff') && state.me?.orgId);
+const canManageItem = (item) => Boolean(state.me && (isAdmin() || item?.reporterId === state.me.id || (isStaff() && item?.orgId && item.orgId === state.me.orgId)));
+
+function safeLink(link) {
+  return typeof link === 'string' && link.startsWith('#') ? link : '#alerts';
+}
+
+/* ---------------- theme ---------------- */
+function applyTheme() {
+  const saved = localStorage.getItem('findback.theme');
+  if (saved === 'dark' || saved === 'light') document.documentElement.dataset.theme = saved;
+  else document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+function toggleTheme() {
+  const d = document.documentElement;
+  const next = (d.dataset.theme || 'light') === 'dark' ? 'light' : 'dark';
+  d.dataset.theme = next;
+  localStorage.setItem('findback.theme', next);
+}
+
+/* ---------------- routing ---------------- */
+function routeParts() {
+  const raw = location.hash.slice(1) || 'home';
+  const parts = raw.split('/');
+  return { page: parts[0], id: parts[1] };
+}
+
+function nav() {
+  const { page } = routeParts();
+  const links = [
+    ['home', 'Home'],
+    ['dashboard', 'Dashboard'],
+    ['lost', 'Lost Items'],
+    ['found', 'Found Items'],
+    ['search', 'Search and Matches'],
+    ['mine', 'My Reports'],
+    ['claims', 'My Claims'],
+    ['messages', 'Messages'],
+    ['alerts', 'Notifications'],
+    ['invite', 'Invite People']
+  ];
+  if (isAdmin()) links.push(['admin', 'Admin']);
+  links.push(['account', state.me ? 'My Account' : 'Sign in']);
+
+  $('#nav').innerHTML =
+    `<a class="logo" href="#home">Lost &amp; Found Application</a>` +
+    links.map(([h, n]) => `<a class="l ${page === h ? 'on' : ''}" href="#${h}">${n}${h === 'alerts' && state.unread ? `<span class="badge">${state.unread > 9 ? '9+' : state.unread}</span>` : ''}</a>`).join('') +
+    `<button class="btn s" id="th" type="button">Theme</button>`;
+  $('#th').onclick = toggleTheme;
+}
+
+/* ---------------- shared pieces ---------------- */
+function itemCard(i, extra = '') {
+  const photo = i.image?.url
+    ? `<img src="${esc(i.image.url)}" alt="Photo of ${esc(i.name)}" loading="lazy" style="width:100%;height:160px;object-fit:cover;border-radius:10px;margin-bottom:10px">`
+    : '';
+  const r = i.reactions || { likes: 0, dislikes: 0, mine: null };
+  const myReaction = r.mine;
+  return `<div class="card reveal touch">${photo}
+    <div>${i.isSample ? '<span class="tag am">Sample</span>' : ''}<span class="tag">${esc(i.category)}</span><span class="tag ${i.status === 'returned' ? 'ok' : i.status === 'claimed' ? 'am' : ''}">${esc(i.status)}</span></div>
+    <h3 style="margin-top:8px">${esc(i.name)}</h3>
+    <p class="mut">${esc(i.description)}</p>
+    <p class="mut">${i.kind === 'found' ? 'Found' : 'Lost'}${i.location ? ' near ' + esc(i.location) : ''}<br>${fmt(i.occurredAt)}</p>
+    <div class="row tight" style="margin-top:10px">
+      <button class="btn xs s" data-action="toggle-reaction" data-item="${esc(i.id)}" data-reaction="like" ${myReaction === 'like' ? 'style=\"background:var(--pri)\"' : ''} title="Like">${myReaction === 'like' ? '✓' : ''} Like <span class="mut small">${r.likes}</span></button>
+      <button class="btn xs s" data-action="toggle-reaction" data-item="${esc(i.id)}" data-reaction="dislike" ${myReaction === 'dislike' ? 'style=\"background:var(--bad)\"' : ''} title="Dislike">${myReaction === 'dislike' ? '✓' : ''} Dislike <span class="mut small">${r.dislikes}</span></button>
+    </div>
+    ${extra}</div>`;
+}
+
+const flow = (a) => ['Lost', 'Found', 'Possible match', 'Claim submitted', 'Ownership verified', 'Handover scheduled', 'Returned']
+  .map((x, i) => `<span class="${i <= a ? 'on' : ''}">${x}</span>`).join('');
+
+function statusPill(status) {
+  return `<span class="pill ${esc(status)}">${esc(status)}</span>`;
+}
+
+function footer() {
+  return `<footer class="footer">
+    <a href="#privacy">Privacy policy</a><a href="#terms">Terms of use</a><a href="#status">Build status</a>
+    <p>Lost &amp; Found Application · Match scores are indicators, never proof of ownership. Meet in public places for handovers.</p>
+  </footer>`;
+}
+
+async function publicItemSummary() {
+  try {
+    const r = await api('/api/items?kind=found&limit=20');
+    return r.items.map((i) => ({ name: i.name, category: i.category, type: i.kind, location: i.location, status: i.status }));
+  } catch { return []; }
+}
+
+/* ============================================================
+   VIEWS
+   ============================================================ */
+
+const views = {};
+
+views.home = async () => {
+  let stats = { lost: 0, found: 0, returned: 0, handovers: 0 };
+  let recent = [];
+  try {
+    const [s, items] = await Promise.all([api('/api/public-stats'), api('/api/items?kind=found&limit=6')]);
+    stats = s;
+    recent = items.items;
+  } catch { /* show the page even if the server is waking up */ }
+
+  return `<section class="hero"><h1>One network. Every finder. Every recovery.</h1>
+  <p>Report what you lost, or register once as a finder and upload what you found. Matches come with reasons, and nothing is handed over until the owner proves it.</p>
+  <div class="row tight" style="max-width:430px"><a class="btn" href="#lost">I lost something</a><a class="btn a" href="#found">I found something</a></div></section>
+  <div class="flow">${flow(6)}</div>
+  <div class="grid">
+    <div class="card stat reveal touch"><b>${stats.lost}</b>Lost reports</div>
+    <div class="card stat reveal touch"><b>${stats.found}</b>Found reports</div>
+    <div class="card stat reveal touch"><b>${stats.returned}</b>Returned to owners</div>
+    <div class="card stat reveal touch"><b>${stats.handovers}</b>Completed handovers</div>
+  </div>
+  ${!state.me ? `<div class="notice">Create a free account to report items, submit claims and receive notifications. <a href="#account">Sign in or register</a>.</div>` : ''}
+  <h2 style="margin-top:32px">Recently found</h2>
+  <div class="grid">${recent.map((i) => itemCard(i, `<a class="btn s" href="#item/${esc(i.id)}">View item</a>`)).join('') || '<div class="empty card">No found reports yet.</div>'}</div>
+  <h2 style="margin-top:32px">How matching works</h2>
+  <p class="mut">Matches are scored from item name, category, colour, brand, wording, location, date/time, map distance and photo similarity. Every match explains its reasons. The percentage is not proof of ownership and never approves a claim automatically.</p>
+  ${footer()}`;
+};
+
+views.dashboard = async () => {
+  const stats = { lost: 0, found: 0, returned: 0, handovers: 0 };
+  let myItems = [];
+  let myClaims = [];
+  let recentNotifications = [];
+  let possibleMatches = 0;
+
+  try {
+    const s = await api('/api/public-stats');
+    Object.assign(stats, s);
+  } catch { /* stats stay at zero if server is waking up */ }
+
+  if (state.me) {
+    try {
+      const [itemsRes, claimsRes, notifRes] = await Promise.all([
+        api('/api/items?mine=true&kind=all&limit=60'),
+        api('/api/claims/mine'),
+        api('/api/notifications?limit=10')
+      ]);
+      myItems = itemsRes.items || [];
+      myClaims = claimsRes.claims || [];
+      recentNotifications = notifRes.notifications || [];
+
+      // Possible matches: matches found across the user's own lost reports.
+      const lostMine = myItems.filter((i) => i.kind === 'lost').slice(0, 3);
+      if (lostMine.length) {
+        const matchResults = await Promise.all(
+          lostMine.map((i) => api(`/api/items/${encodeURIComponent(i.id)}/matches`).catch(() => ({ matches: [] })))
+        );
+        possibleMatches = matchResults.reduce((sum, r) => sum + (r.matches || []).length, 0);
+      }
+    } catch { /* dashboard still renders with whatever loaded */ }
+  }
+
+  const myLost = myItems.filter((i) => i.kind === 'lost').length;
+  const myFound = myItems.filter((i) => i.kind === 'found').length;
+  const pendingClaims = myClaims.filter((c) => c.status === 'submitted').length;
+  const approvedClaims = myClaims.filter((c) => c.status === 'approved').length;
+  const returnedItems = myClaims.filter((c) => c.status === 'completed').length;
+
+  const recentFound = await (() => {
+    try { return api('/api/items?kind=found&limit=6'); } catch { return { items: [] }; }
+  })();
+
+  const qrUrl = `${state.config.appUrl || (location.origin)}`;
+
+  return `
+  <section class="hero">
+    <h1>Lost &amp; Found Dashboard</h1>
+    <p>Your activity at a glance. Match scores are hints for humans, never proof of ownership.</p>
+  </section>
+
+  <div class="grid">
+    <div class="card stat reveal touch"><b>${stats.lost}</b>Total lost reports</div>
+    <div class="card stat reveal touch"><b>${stats.found}</b>Total found reports</div>
+    <div class="card stat reveal touch"><b>${myLost}</b>My lost reports</div>
+    <div class="card stat reveal touch"><b>${myFound}</b>My found reports</div>
+    <div class="card stat reveal touch"><b>${possibleMatches}</b>Possible matches</div>
+    <div class="card stat reveal touch"><b>${pendingClaims}</b>Pending claims</div>
+    <div class="card stat reveal touch"><b>${approvedClaims}</b>Approved claims</div>
+    <div class="card stat reveal touch"><b>${returnedItems}</b>Returned items</div>
+  </div>
+
+  <div class="row tight" style="margin:24px 0 10px;flex-wrap:wrap;justify-content:center;gap:8px">
+    ${state.me ? `
+      <a class="btn" href="#lost">Report Lost Item</a>
+      <a class="btn a" href="#found">Report Found Item</a>
+      <a class="btn" href="#search">Search Items</a>
+      <a class="btn" href="#invite">Invite People</a>
+    ` : `
+      <a class="btn" href="#lost">Report Lost Item</a>
+      <a class="btn a" href="#found">Report Found Item</a>
+      <a class="btn s" href="#account">Sign in</a>
+    `}
+  </div>
+
+  ${state.me ? `
+  <div class="card" style="margin-top:14px">
+    <h3 style="margin-top:0">Website invitation</h3>
+    <p class="mut small">Invite others to the Lost &amp; Found website. The QR opens the app homepage — no private data is inside.</p>
+    <div class="row tight" style="gap:8px;align-items:center;margin-top:10px">
+      <img id="dashboardInviteQr" src="/api/invite/qr" alt="Invitation QR code" width="160" height="160" style="border:1px solid var(--line);border-radius:10px;background:#fff;padding:6px">
+      <div>
+        <button class="btn" id="dlInviteQr" type="button" style="width:100%">Download QR</button>
+        <button class="btn s" id="copyInviteLink" type="button" style="width:100%;margin-top:6px">Copy Website Link</button>
+        <button class="btn s" id="shareInviteLink" type="button" style="width:100%;margin-top:6px">Share Website</button>
+      </div>
+      <p class="mut small" style="margin-top:8px">${esc(qrUrl)}</p>
+    </div>
+  </div>
+  ` : ''}
+
+  ${state.me && recentNotifications.length ? `
+  <h2 style="margin-top:30px">Recent notifications</h2>
+  <div class="grid">${recentNotifications.slice(0, 4).map((n) => `
+    <div class="card reveal touch" style="margin-bottom:8px;border-left:${n.readAt ? '0' : '4px solid var(--pri)'}">
+      <div class="row tight" style="justify-content:space-between"><b>${esc(n.title)}</b><span class="mut small">${fmt(n.createdAt)}</span></div>
+      ${n.body ? `<p class="small" style="margin:6px 0">${esc(n.body)}</p>` : ''}
+    </div>`).join('')}</div>
+  ` : ''}
+
+  ${state.me && possibleMatches ? `
+  <h2 style="margin-top:30px">Recent matching reports</h2>
+  <p class="mut small">Open a lost report and tap Matches to see possible found items and why they match.</p>
+  ${myItems.filter((i) => i.kind === 'lost').slice(0, 4).map((i) => itemCard(i, `<a class="btn xs" href="#matches/${esc(i.id)}">View matches</a>`)).join('') || '<div class="empty card">No matching reports yet.</div>'}
+  ` : ''}
+
+  ${!state.me ? `<div class="notice">Create a free account to report items, submit claims and receive notifications. <a href="#account">Sign in or register</a>.</div>` : ''}
+  ${footer()}`;
+};
+
+views.search = async () => {
+  const q = sessionStorage.getItem('findback.q') || '';
+  const c = sessionStorage.getItem('findback.c') || '';
+  const data = await api(`/api/items?kind=found&limit=60&q=${encodeURIComponent(q)}&category=${encodeURIComponent(c)}`);
+  state.items = data.items;
+  return `<h2>Search found items</h2>
+  <form class="row card" id="searchForm">
+    <div><label for="sq">Describe it</label><input id="sq" value="${esc(q)}" placeholder="black wallet, metro, brand…"></div>
+    <div><label for="sc">Category</label><select id="sc"><option value="">All</option>${opt(CATS, c)}</select></div>
+    <div style="flex:0 0 auto;align-self:end"><button class="btn">Search</button></div>
+  </form>
+  <p class="mut small">${data.items.length} found report${data.items.length === 1 ? '' : 's'} shown. Sign in to claim an item.</p>
+  <div class="grid">${data.items.map((i) => itemCard(i, `<a class="btn s" href="#item/${esc(i.id)}">View and claim</a>`)).join('') || '<div class="empty card">No found items match your search.</div>'}</div>
+  ${footer()}`;
+};
+
+views.lost = async () => {
+  if (!state.me) return signInPrompt('Reporting a lost item needs an account so we can send you match alerts.');
+  return `<h2>Report a lost item</h2>
+  <p class="mut">The more detail you add, the better the matching. Your hidden feature is never shown to other users.</p>
+  <form class="card" id="lostForm">
+    <div class="row"><div><label for="ln">Item name</label><input id="ln" required maxlength="140" placeholder="Black leather wallet"></div>
+    <div><label for="lcat">Category</label><select id="lcat">${opt(CATS)}</select></div></div>
+    <div class="row"><div><label for="lcol">Colour</label><input id="lcol" maxlength="40"></div><div><label for="lbr">Brand</label><input id="lbr" maxlength="80"></div></div>
+    <label for="ld">Description</label><textarea id="ld" rows="3" required maxlength="3000" placeholder="Material, marks, contents, anything that helps"></textarea>
+    <div class="row"><div><label for="llo">Last known area</label><input id="llo" maxlength="200" placeholder="Metro station, campus, street"></div>
+    <div><label for="lw">Date and time lost</label><input id="lw" type="datetime-local" value="${isoLocal()}" required></div></div>
+    <label for="lhid">Hidden identifying feature (private)</label><input id="lhid" maxlength="200" placeholder="Something only the owner knows">
+    <details><summary>Add a map location (optional)</summary>
+      <div id="lostMap" class="map" aria-label="Map to choose location"></div>
+      <input id="llat" type="hidden"><input id="llng" type="hidden">
+      <p class="mut small">Tap the map to mark where it was lost.</p>
+    </details>
+    <button class="btn" style="margin-top:14px">Submit and find matches</button>
+  </form>${footer()}`;
+};
+
+views.found = async () => {
+  if (!state.me) return signInPrompt('Reporting a found item needs an account so the owner can contact you safely through the app.');
+  return `<h2>Report a found item</h2>
+  <p class="mut">Posting as ${esc(state.me.fullName)}. The expected answer stays private and is only used to help a human review claims.</p>
+  <form class="card" id="foundForm">
+    <div class="row"><div><label for="fn">Item name</label><input id="fn" required maxlength="140" placeholder="Black leather wallet"></div>
+    <div><label for="fcat">Category</label><select id="fcat">${opt(CATS)}</select></div></div>
+    <div class="row"><div><label for="fcol">Colour</label><input id="fcol" maxlength="40"></div><div><label for="fbr">Brand</label><input id="fbr" maxlength="80"></div></div>
+    <label for="fd">Description</label><textarea id="fd" rows="3" required maxlength="3000"></textarea>
+    <div class="row"><div><label for="flo">Found at</label><input id="flo" required maxlength="200"></div>
+    <div><label for="fw">Date and time found</label><input id="fw" type="datetime-local" value="${isoLocal()}" required></div></div>
+    <label for="fst">Where it is stored now</label><input id="fst" maxlength="200" required>
+    <label for="fph">Photo</label><input id="fph" type="file" accept="image/*">
+    <label for="fcam">Or take a photo</label><input id="fcam" type="file" accept="image/*" capture="environment">
+    <p class="mut" id="fphs">AI can describe your photo when the server is running.</p>
+    <img id="fpreview" class="photo-preview" alt="" hidden>
+    <label for="fq">Private verification question</label><input id="fq" required maxlength="200" placeholder="What is inside the coin pocket?">
+    <label for="fa">Expected answer (private)</label><input id="fa" required maxlength="200" placeholder="Only the true owner should know">
+    <details><summary>Add a map location (optional)</summary>
+      <div id="foundMap" class="map" aria-label="Map to choose location"></div>
+      <input id="flat" type="hidden"><input id="flng" type="hidden">
+      <p class="mut small">Tap the map to mark where it was found.</p>
+    </details>
+    <button class="btn a" style="margin-top:14px">Publish found item</button>
+  </form>${footer()}`;
+};
+
+views.item = async (id) => {
+  const data = await api(`/api/items/${encodeURIComponent(id)}`);
+  const i = data.item;
+  const canManage = data.canManage;
+  const mine = i.reporterId && state.me && i.reporterId === state.me.id;
+  const reactions = data.reactions || { likes: 0, dislikes: 0, mine: null };
+
+  let claimBlock = '';
+  if (i.kind === 'found' && !i.isSample && i.status === 'active') {
+    if (!state.me) {
+      claimBlock = `<div class="notice">This is your item? <a href="#account">Sign in</a> to submit a claim.</div>`;
+    } else if (mine) {
+      claimBlock = `<div class="notice">This is your report. Claims will appear below.</div>`;
+    } else if (data.myClaim) {
+      claimBlock = `<div class="notice">You already submitted a claim (${statusPill(data.myClaim.status)}). <a href="#claim/${esc(data.myClaim.id)}">Open the claim</a></div>`;
+    } else {
+      claimBlock = `<div class="claim-card reveal touch">
+        <h3 style="margin-top:0">Claim this item</h3>
+        <p class="mut small">Answer the finder's private question to prove this is yours. A human will review your claim before any handover.</p>
+        <form id="claimForm">
+          ${i.verificationQuestion
+            ? `<div class="claim-question"><span class="q-tag">Question</span><span class="q-text">${esc(i.verificationQuestion)}</span></div>
+               <label class="mut small" for="cans">Your answer</label>
+               <textarea id="cans" rows="2" required maxlength="500" placeholder="Type your answer here"></textarea>`
+            : `<label class="mut small" for="cans">Describe a private detail only the owner would know</label>
+               <textarea id="cans" rows="2" required maxlength="500" placeholder="Type your answer here"></textarea>`}
+          <label class="mut small" for="cev" style="margin-top:10px">Extra proof (optional)</label>
+          <textarea id="cev" rows="2" maxlength="2000" placeholder="Serial number, contents, or anything that helps prove ownership"></textarea>
+          <button class="btn touch claim-btn" type="submit" style="margin-top:12px;width:100%">Submit claim for review</button>
+        </form>
+      </div>`;
+    }
+  }
+
+  let managed = '';
+  if (canManage) {
+    const claims = await api(`/api/items/${encodeURIComponent(id)}/claims`).catch(() => ({ claims: [] }));
+    managed = `<div class="card" style="margin-top:14px"><h3>Claims and handover</h3>
+      ${claims.claims.length ? claims.claims.map((c) => claimRow(c, true)).join('') : '<p class="mut">No claims yet.</p>'}
+      <details style="margin-top:12px"><summary>Edit this report</summary>
+        <form id="editItemForm">
+          <div class="row"><div><label for="en">Name</label><input id="en" value="${esc(i.name)}" required></div>
+          <div><label for="ecat">Category</label><select id="ecat">${opt(CATS, i.category)}</select></div></div>
+          <div class="row"><div><label for="ecol">Colour</label><input id="ecol" value="${esc(i.color || '')}"></div><div><label for="ebr">Brand</label><input id="ebr" value="${esc(i.brand || '')}"></div></div>
+          <label for="ed">Description</label><textarea id="ed" rows="3" required>${esc(i.description)}</textarea>
+          <div class="row"><div><label for="elo">Location</label><input id="elo" value="${esc(i.location || '')}"></div>
+          <div><label for="est">Status</label><select id="est"><option ${i.status === 'active' ? 'selected' : ''}>active</option><option ${i.status === 'archived' ? 'selected' : ''}>archived</option>${canManage && (isAdmin() || isStaff()) ? ['matched', 'claimed', 'returned'].map((s) => `<option ${i.status === s ? 'selected' : ''}>${s}</option>`).join('') : ''}</select></div></div>
+          ${i.kind === 'found' ? `<label for="eq">Private question</label><input id="eq" value="${esc(i.verificationQuestion || '')}"><label for="ea">New expected answer (leave blank to keep)</label><input id="ea" maxlength="200">` : ''}
+          <div class="actions"><button class="btn">Save changes</button><button class="btn d" type="button" data-action="delete-item" data-id="${esc(i.id)}">Delete report</button></div>
+        </form>
+      </details></div>`;
+  }
+
+  const mapBlock = i.lat != null && i.lng != null
+    ? `<div id="itemMap" class="map" aria-label="Item location map"></div><p class="mut small">Approximate location only. Meet in a public place for a handover.</p>`
+    : '';
+
+  const r = reactions;
+  const myReaction = r.mine || null;
+
+  return `<a href="#search">Back</a>
+  <div class="card reveal touch" style="margin-top:10px">
+    <div class="row tight" style="justify-content:space-between">
+      <div>${i.isSample ? '<span class="tag am">Sample</span>' : ''}<span class="tag">${esc(i.category)}</span><span class="tag ${i.status === 'returned' ? 'ok' : i.status === 'claimed' ? 'am' : ''}">${esc(i.status)}</span>${i.orgName ? `<span class="tag pr">${esc(i.orgName)}</span>` : ''}</div>
+      <span class="mut small">${i.kind === 'found' ? 'Found' : 'Lost'} report${i.reporterName ? ' · reported by ' + esc(i.reporterName) : ''}</span>
+    </div>
+    ${state.me ? `<div class="row tight" style="margin-top:10px">
+      <button class="btn xs s" data-action="toggle-reaction" data-item="${esc(i.id)}" data-reaction="like" ${myReaction === 'like' ? 'style="background:var(--pri)"' : ''} title="Like">${myReaction === 'like' ? '✓' : ''} Like <span class="mut small">${r.likes || 0}</span></button>
+      <button class="btn xs s" data-action="toggle-reaction" data-item="${esc(i.id)}" data-reaction="dislike" ${myReaction === 'dislike' ? 'style="background:var(--bad)"' : ''} title="Dislike">${myReaction === 'dislike' ? '✓' : ''} Dislike <span class="mut small">${r.dislikes || 0}</span></button>
+      <button class="btn xs s" data-action="toggle-reaction" data-item="${esc(i.id)}" data-reaction="none" ${!myReaction ? 'style="opacity:.55"' : ''} title="Remove reaction">Clear</button>
+    </div>` : ''}
+    ${i.image ? `<img src="${esc(i.image.url)}" alt="Photo of ${esc(i.name)}" style="width:100%;max-height:380px;object-fit:contain;border-radius:12px;margin:12px 0;background:var(--bg)">` : ''}
+    <h2>${esc(i.name)}</h2>
+    <p>${esc(i.description)}</p>
+    <p class="mut">${esc(i.brand || 'No brand listed')} · ${esc(i.color || 'colour not listed')} · ${esc(i.location || 'location not listed')}<br>${fmt(i.occurredAt)}${i.storageLocation && canManage ? ' · stored at ' + esc(i.storageLocation) : ''}</p>
+    ${i.isSample ? '<div class="notice warn">This is a sample card from the original app. Sample items are for demonstration and cannot be claimed.</div>' : ''}
+    ${mapBlock}
+    ${claimBlock ? `<div class="notice" style="margin-top:14px;${claimBlock.includes('Prove it is yours') ? 'border-left:4px solid var(--pri)' : ''}">${claimBlock}</div>` : ''}
+    <div class="row" style="margin-top:14px">
+      <div><h3 style="font-size:16px">Item QR code</h3><p class="mut small">Scan to open this report on a phone.</p><img src="/api/items/${esc(i.id)}/qr" alt="QR code for this report" width="150" height="150" style="border:1px solid var(--line);border-radius:8px;background:#fff;padding:4px"></div>
+    </div>
+  </div>
+  ${managed}
+  ${footer()}`;
+};
+
+function claimRow(c, withActions) {
+  const actions = withActions && c.status === 'submitted'
+    ? `<div class="actions"><button class="btn xs" data-action="approve-claim" data-id="${esc(c.id)}">Approve (human)</button><button class="btn xs d" data-action="reject-claim" data-id="${esc(c.id)}">Reject</button><a class="btn xs s" href="#claim/${esc(c.id)}">Open</a></div>`
+    : `<div class="actions"><a class="btn xs s" href="#claim/${esc(c.id)}">Open claim</a></div>`;
+  return `<div class="card reveal touch" style="margin:10px 0;padding:14px">
+    <div class="row tight" style="justify-content:space-between"><b>${esc(c.claimantName || 'Claimant')}</b>${statusPill(c.status)}</div>
+    <p class="mut small">Submitted ${fmt(c.createdAt)} · Answer match: <b>${c.answerMatched === true ? 'yes' : c.answerMatched === false ? 'no' : 'not checked'}</b> (not proof of ownership)</p>
+    ${c.evidence ? `<p class="small"><b>Evidence:</b> ${esc(c.evidence)}</p>` : ''}
+    ${c.decisionNote ? `<p class="small mut"><b>Decision note:</b> ${esc(c.decisionNote)}</p>` : ''}
+    ${actions}
+  </div>`;
+}
+
+views.matches = async (id) => {
+  if (!state.me) return signInPrompt('Sign in to see matches for your report.');
+  const data = await api(`/api/items/${encodeURIComponent(id)}/matches`);
+  const item = data.item;
+  return `<a href="#${item.kind === 'lost' ? 'mine' : 'item/' + esc(item.id)}">Back</a>
+  <h2 style="margin-top:10px">Possible matches for ${esc(item.name)}</h2>
+  <div class="flow">${flow(data.matches.length ? 2 : 0)}</div>
+  <div class="notice warn"><b>Important:</b> ${esc(data.disclaimer)}</div>
+  <div class="grid">${data.matches.map(({ item: m, match }) => `
+    <div class="card">
+      ${m.image ? `<img src="${esc(m.image.url)}" alt="Photo of ${esc(m.name)}" loading="lazy" style="width:100%;height:150px;object-fit:cover;border-radius:10px;margin-bottom:10px">` : ''}
+      <div><span class="tag">${esc(m.category)}</span><span class="tag">${esc(m.status)}</span></div>
+      <h3 style="margin-top:8px">${esc(m.name)}</h3>
+      <p class="mut">${esc(m.brand || 'No brand')} · ${esc(m.color || 'no colour')} · ${esc(m.location || 'no location')}<br>${fmt(m.occurredAt)}</p>
+      <div class="scoreline"><b>${match.pct}%</b><div class="bar"><i style="width:${match.pct}%"></i></div></div>
+      <p class="small"><b>Why:</b> ${match.reasons.map(esc).join(', ')}</p>
+      ${m.kind === 'found' ? `<a class="btn" href="#item/${esc(m.id)}">Open item and claim</a>` : `<span class="tag">Lost report details are private</span>`}
+    </div>`).join('') || '<div class="empty card">No matches yet. We will notify you when a new report is added.</div>'}</div>
+  ${footer()}`;
+};
+
+views.mine = async () => {
+  if (!state.me) return signInPrompt('Sign in to see your reports, claims and handovers.');
+  const [itemsRes, claimsRes] = await Promise.all([
+    api('/api/items?mine=true&kind=all&limit=60'),
+    api('/api/claims/mine')
+  ]);
+  const items = itemsRes.items;
+  const claims = claimsRes.claims;
+  return `<h2>My dashboard</h2>
+  <div class="grid">
+    <div class="card stat reveal touch"><b>${items.filter((i) => i.kind === 'lost').length}</b>Lost reports</div>
+    <div class="card stat reveal touch"><b>${items.filter((i) => i.kind === 'found').length}</b>Found reports</div>
+    <div class="card stat reveal touch"><b>${claims.length}</b>Claims submitted</div>
+    <div class="card stat reveal touch"><b>${claims.filter((c) => c.status === 'completed').length}</b>Completed handovers</div>
+  </div>
+  <h3 style="margin-top:28px">My reports</h3>
+  <div class="grid">${items.map((i) => itemCard(i, `<div class="actions"><a class="btn xs s" href="#item/${esc(i.id)}">View</a>${i.kind === 'lost' ? `<a class="btn xs" href="#matches/${esc(i.id)}">Matches</a>` : ''}<button class="btn xs d" data-action="delete-item" data-id="${esc(i.id)}">Delete</button></div>`)).join('') || '<div class="empty card">Nothing reported yet. <a href="#lost">Report a lost item</a> or <a href="#found">a found item</a>.</div>'}</div>
+  <h3 style="margin-top:28px">My claims</h3>
+  <div class="tablewrap"><table><thead><tr><th>Item</th><th>Status</th><th>Submitted</th><th></th></tr></thead><tbody>
+    ${claims.map((c) => `<tr><td>${esc(c.item?.name || 'Item')}<br><span class="mut small">${esc(c.item?.kind || '')}</span></td><td>${statusPill(c.status)}</td><td>${fmt(c.createdAt)}</td><td><a class="btn xs s" href="#claim/${esc(c.id)}">Open</a></td></tr>`).join('') || '<tr><td colspan="4" class="mut">No claims yet.</td></tr>'}
+  </tbody></table></div>
+  ${footer()}`;
+};
+
+views.alerts = async () => {
+  if (!state.me) return signInPrompt('Sign in to see notifications.');
+  const data = await api('/api/notifications');
+  state.notifications = data.notifications;
+  state.unread = data.unread;
+  return `<div class="row tight" style="justify-content:space-between"><h2>Notifications</h2>
+    <div>${state.unread ? `<button class="btn s" data-action="read-all">Mark all read</button>` : ''}<a class="btn s" href="#account">Preferences</a></div></div>
+  ${data.notifications.length ? data.notifications.map((n) => `
+    <div class="card reveal touch" style="margin-bottom:10px;${n.readAt ? '' : 'border-left:4px solid var(--pri)'}">
+      <div class="row tight" style="justify-content:space-between"><b>${esc(n.title)}</b><span class="mut small">${fmt(n.createdAt)}</span></div>
+      ${n.body ? `<p class="small" style="margin:6px 0">${esc(n.body)}</p>` : ''}
+      <div class="actions">
+        ${n.link ? `<a class="btn xs" href="${esc(safeLink(n.link))}">Open</a>` : ''}
+        ${!n.readAt ? `<button class="btn xs s" data-action="read-notification" data-id="${n.id}">Mark read</button>` : ''}
+        <button class="btn xs s" data-action="delete-notification" data-id="${n.id}">Delete</button>
+      </div>
+    </div>`).join('') : '<div class="empty card">No notifications yet. Match, claim and handover updates will appear here.</div>'}
+  ${footer()}`;
+};
+
+views.claim = async (id) => {
+  if (!state.me) return signInPrompt('Sign in to open this claim.');
+  const data = await api(`/api/claims/${encodeURIComponent(id)}`);
+  const c = data.claim;
+  const messages = await api(`/api/claims/${encodeURIComponent(id)}/messages`).then((r) => r.messages).catch(() => []);
+  let handover = null;
+  let codeBlock = '';
+  if (c.handover) {
+    handover = await api(`/api/claims/${encodeURIComponent(id)}/handover`).catch(() => null);
+    if (handover?.handover?.code) {
+      codeBlock = `<p class="small mut">Show this code only when you meet in person.</p><div class="handover-code">${esc(handover.handover.code)}</div>
+        <details><summary>Show QR code</summary><p class="small mut">The other person can scan this instead of typing the code.</p>
+        <img src="/api/claims/${esc(c.id)}/handover/qr" alt="QR code containing the handover code" width="200" height="200" loading="lazy" style="border:1px solid var(--line);border-radius:10px;background:#fff;padding:6px"></details>`;
+    }
+  }
+
+  const timeline = ['submitted', 'approved', 'completed'].indexOf(c.status);
+
+  // Photo proof of receipt: the claimant (recipient) uploads after handover
+  // completes; participants and admins can view it.
+  let proofBlock = '';
+  if (handover && handover.handover.completedAt) {
+    const isRecipient = Boolean(data.isClaimant);
+    if (data.photoProof) {
+      proofBlock = `<div class="card" style="margin-top:12px;border-left:4px solid var(--pri)">
+        <h3 style="margin-top:0">Photo Proof of Receipt</h3>
+        <span class="tag proof">Photo Proof Submitted</span>
+        <p class="small mut">Submitted ${fmt(data.photoProof.submittedAt)}</p>
+        <img src="${esc(data.photoProof.url)}" alt="Photo proof of the received item" loading="lazy" style="width:100%;max-height:420px;object-fit:contain;border-radius:12px;margin:10px 0;background:var(--bg);border:1px solid var(--line)">
+        ${isRecipient ? `<p class="mut small">This is your photo proof showing the item you received.</p>` : `<p class="mut small">Photo proof submitted by the recipient.</p>`}
+      </div>`;
+    } else if (isRecipient) {
+      proofBlock = `<div class="card" style="margin-top:12px">
+        <h3 style="margin-top:0">Photo Proof of Receipt</h3>
+        <p class="mut small">Upload a photo showing the item you received. Accepted: JPG, PNG, WebP. Visible to you, the finder and administrators.</p>
+        <form id="proofForm" class="row tight" style="margin-top:10px;gap:8px;flex-wrap:wrap">
+          <div><label class="sr" for="proofPhoto">Photo of received item</label><input id="proofPhoto" type="file" accept="image/jpeg,image/png,image/webp" required></div>
+          <div style="flex:0 0 auto;align-self:end"><button class="btn" type="submit">Upload Photo Proof</button></div>
+        </form>
+        <div id="proofResult" class="mut small" style="margin-top:8px"></div>
+      </div>`;
+    }
+  }
+
+  return `<a href="#mine">Back</a>
+  <h2 style="margin-top:10px">Claim for ${esc(c.item?.name || 'item')}</h2>
+  <div class="row tight">${statusPill(c.status)}<span class="mut small">Submitted ${fmt(c.createdAt)}</span></div>
+  <div class="notice warn">A match score or a matching answer is never proof of ownership. The reporter or staff make the final decision.</div>
+  ${c.status === 'submitted' ? `<div class="flow">${flow(3)}</div>` : c.status === 'approved' ? `<div class="flow">${flow(5)}</div>` : c.status === 'completed' ? `<div class="flow">${flow(6)}</div>` : ''}
+
+  <div class="card" style="margin-top:12px">
+    <h3>Claim details</h3>
+    <p class="small"><b>Claimant:</b> ${esc(c.claimantName || 'You')}${data.claimantContact ? ` · ${esc(data.claimantContact.phone)}` : ''}</p>
+    <p class="small"><b>Item reporter (finder):</b> ${data.reporterContact ? `${esc(data.reporterContact.name)} · ${esc(data.reporterContact.phone)}` : '—'}</p>
+    <p class="small"><b>Answer matched:</b> ${c.answerMatched === true ? 'yes' : c.answerMatched === false ? 'no' : 'not checked'} <span class="mut">(an indicator only)</span></p>
+    ${c.evidence ? `<p class="small"><b>Evidence:</b> ${esc(c.evidence)}</p>` : ''}
+    ${c.decisionNote ? `<p class="small"><b>Decision note:</b> ${esc(c.decisionNote)}</p>` : ''}
+    ${data.claimantContact || data.reporterContact ? `
+      <div class="notice" style="margin-top:10px;border-left:4px solid var(--pri)">
+        <b>Contact shared between claim parties.</b> You can message each other below or call using the numbers shown.
+        Meet in a public place for the handover.
+      </div>` : ''}
+    <div class="actions"><a class="btn xs s" href="#item/${esc(c.itemId)}">Open item</a></div>
+  </div>
+
+  ${data.finderName && !data.finderPhone && (data.isReporter || data.isClaimant) ? `<div class="notice bad" style="margin-top:12px"><b>Contact not yet available.</b> The finder's phone number is shared only after the claim is approved and reaches the authorized contact-sharing stage.</div>` : ''}
+
+  ${data.canReview && c.status === 'submitted' ? `<div class="card" style="margin-top:12px"><h3>Review this claim</h3>
+    <p class="mut small">Check the evidence yourself. AI never approves claims.</p>
+    <div class="row"><div><label for="reviewNote">Decision note (optional)</label><input id="reviewNote" maxlength="1000"></div></div>
+    <div class="actions"><button class="btn" data-action="approve-claim" data-id="${esc(c.id)}">Approve claim</button><button class="btn d" data-action="reject-claim" data-id="${esc(c.id)}">Reject claim</button></div>
+  </div>` : ''}
+
+  ${handover ? `<div class="card" style="margin-top:12px"><h3>Handover</h3>
+    ${codeBlock}
+    <p class="small"><b>Scheduled:</b> ${handover.handover.scheduledAt ? fmt(handover.handover.scheduledAt) : 'not scheduled'}${handover.handover.location ? ' · ' + esc(handover.handover.location) : ''}</p>
+    ${handover.handover.completedAt ? `<p class="small" style="color:var(--ok)"><b>Completed:</b> ${fmt(handover.handover.completedAt)}</p>` : ''}
+    ${data.canReview && !handover.handover.completedAt ? `<details><summary>Schedule / complete handover</summary>
+      <form id="scheduleForm">
+        <div class="row"><div><label for="hwhen">Date and time</label><input id="hwhen" type="datetime-local" value="${handover.handover.scheduledAt ? isoLocal(new Date(handover.handover.scheduledAt)) : ''}"></div>
+        <div><label for="hwhere">Public meeting place</label><input id="hwhere" maxlength="200" value="${esc(handover.handover.location || '')}"></div></div>
+        <button class="btn s" style="margin-top:10px">Save handover details</button>
+      </form>
+      <form id="completeForm" style="margin-top:10px"><label for="hcode">Enter the handover code shown by the claimant</label><input id="hcode" maxlength="20" placeholder="ABCD-EFGH" required><button class="btn" style="margin-top:10px">Complete handover</button></form>
+    </details>` : ''}
+  ${proofBlock}
+  </div>` : ''}
+
+  <div class="card" style="margin-top:12px"><h3>Private messages</h3>
+    <p class="mut small">Only the claimant, the reporter and authorized staff can read this conversation.</p>
+    <div id="msgBox" class="chatbox">
+      ${messages.length ? messages.map((m) => `<div class="msg ${m.senderId === state.me.id ? 'me' : ''}"><span class="who">${esc(m.senderName || 'User')} · ${fmt(m.createdAt)}</span>${esc(m.body)}</div>`).join('') : '<p class="mut small">No messages yet.</p>'}
+    </div>
+    <form id="msgForm" class="row" style="margin-top:10px"><div><label class="sr" for="msgBody">Message</label><input id="msgBody" maxlength="2000" placeholder="Write a message..." required></div><div style="flex:0 0 auto"><button class="btn">Send</button></div></form>
+  </div>
+  ${footer()}`;
+};
+
+views.account = async () => {
+  if (state.me) {
+    const u = state.me;
+    const prefs = u.notificationPrefs || {};
+    return `<h2>Your account</h2>
+    <div class="card">
+      <div class="row tight" style="justify-content:space-between"><div><b>${esc(u.fullName)}</b><p class="mut small" style="margin:4px 0">${esc(u.email)} · ${u.roles.map((r) => `<span class="tag pr">${esc(r)}</span>`).join('')}</p></div><button class="btn s" data-action="logout">Sign out</button></div>
+      ${u.orgName ? `<p class="small"><b>Organization:</b> ${esc(u.orgName)}</p>` : ''}
+    </div>
+
+    <form class="card" id="profileForm" style="margin-top:14px"><h3>Profile</h3>
+      <div class="row"><div><label for="pname">Full name</label><input id="pname" value="${esc(u.fullName)}" required></div><div><label for="pphone">Mobile</label><input id="pphone" value="${esc(u.phone || '')}"></div></div>
+      <label for="pcity">City</label><input id="pcity" value="${esc(u.city || '')}">
+      <button class="btn" style="margin-top:12px">Save profile</button>
+    </form>
+
+    <form class="card" id="prefsForm" style="margin-top:14px"><h3>Notification preferences</h3>
+      <label><input type="checkbox" id="pmatch" ${prefs.matches !== false ? 'checked' : ''}> New potential matches</label>
+      <label><input type="checkbox" id="pclaim" ${prefs.claims !== false ? 'checked' : ''}> Claim submissions and decisions</label>
+      <label><input type="checkbox" id="pstatus" ${prefs.status !== false ? 'checked' : ''}> Item status changes</label>
+      <label><input type="checkbox" id="phandover" ${prefs.handovers !== false ? 'checked' : ''}> Handover updates</label>
+      <label><input type="checkbox" id="pemail" ${prefs.email === true ? 'checked' : ''}> Email copies (needs SMTP configured)</label>
+      <button class="btn" style="margin-top:12px">Save preferences</button>
+    </form>
+
+    <form class="card" id="passwordForm" style="margin-top:14px"><h3>Change password</h3>
+      <div class="row"><div><label for="curpass">Current password</label><input id="curpass" type="password" autocomplete="current-password" required></div><div><label for="newpass">New password</label><input id="newpass" type="password" autocomplete="new-password" minlength="8" required></div></div>
+      <button class="btn" style="margin-top:12px">Change password</button>
+    </form>
+
+    ${hasOldData() ? `<div class="notice" style="margin-top:14px">Older data was found in this browser. <button class="btn s" data-action="migrate-local">Import my old reports</button></div>` : ''}
+
+    <form class="card" id="deleteForm" style="margin-top:14px;border-color:color-mix(in srgb,var(--bad) 45%,var(--line))"><h3>Delete account</h3>
+      <p class="mut small">This removes your personal information, claims and messages. Your reports are archived and cannot be recovered.</p>
+      <label for="delpass">Enter your password to confirm</label><input id="delpass" type="password" required>
+      <label><input type="checkbox" id="delconfirm" required> I understand this cannot be undone</label>
+      <button class="btn d" style="margin-top:12px">Delete my account</button>
+    </form>
+    ${footer()}`;
+  }
+
+  if (state.pending) {
+    const p = state.pending;
+    return `<h2>${p.mode === 'reset' ? 'Reset your password' : 'Verify your email'}</h2>
+    <div class="card" style="max-width:480px">
+      <p class="mut">${p.mode === 'reset' ? 'Enter the code we sent to' : 'Enter the 6-digit code we sent to'} <b>${esc(p.email)}</b>.</p>
+      ${p.devCode ? `<div class="notice warn">Email is not configured on this server. Development code: <span class="devcode">${esc(p.devCode)}</span></div>` : ''}
+      <form id="verifyForm"><label for="otp">Verification code</label><input id="otp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code">
+      ${p.mode === 'reset' ? `<label for="resetpass">New password</label><input id="resetpass" type="password" minlength="8" autocomplete="new-password" required>` : ''}
+      <button class="btn" style="margin-top:12px">${p.mode === 'reset' ? 'Set new password' : 'Verify email'}</button></form>
+      <div class="actions"><button class="btn s" data-action="resend-code">Send a new code</button><button class="btn s" data-action="cancel-pending">Back</button></div>
+    </div>${footer()}`;
+  }
+
+  const loginTab = state.authTab === 'login';
+  return `<h2>${loginTab ? 'Sign in' : 'Create an account'}</h2>
+  <div class="tabs"><button class="${loginTab ? 'on' : ''}" data-action="auth-tab" data-tab="login">Sign in</button><button class="${!loginTab ? 'on' : ''}" data-action="auth-tab" data-tab="register">Register</button></div>
+  <div class="card" style="max-width:560px">
+    ${loginTab ? `
+      <form id="loginForm">
+        <label for="loginEmail">Email</label><input id="loginEmail" type="email" required autocomplete="email">
+        <label for="loginPass">Password</label><input id="loginPass" type="password" required autocomplete="current-password">
+        <button class="btn" style="margin-top:12px">Sign in</button>
+      </form>
+      <p class="small" style="margin-top:12px"><button class="btn s xs" data-action="forgot">Forgot password?</button></p>
+    ` : `
+      <form id="registerForm">
+        <label for="regName">Full name</label><input id="regName" required minlength="2" maxlength="120" autocomplete="name">
+        <label for="regEmail">Email</label><input id="regEmail" type="email" required autocomplete="email">
+        <div class="row"><div><label for="regPass">Password</label><input id="regPass" type="password" minlength="8" required autocomplete="new-password"></div><div><label for="regPhone">Mobile (optional)</label><input id="regPhone" maxlength="30" autocomplete="tel"></div></div>
+        <label for="regCity">City (optional)</label><input id="regCity" maxlength="80">
+        <p class="mut small">By registering you agree to the <a href="#terms">terms of use</a> and <a href="#privacy">privacy policy</a>.</p>
+        <button class="btn" style="margin-top:8px">Create account and send code</button>
+      </form>
+    `}
+    ${state.forgot ? `<div class="notice" style="margin-top:14px"><h3 style="font-size:18px">Reset password</h3>
+      <form id="forgotForm"><label for="forgotEmail">Email</label><input id="forgotEmail" type="email" required><button class="btn s" style="margin-top:10px">Send reset code</button></form>
+      <button class="btn xs s" data-action="forgot" style="margin-top:8px">Close</button></div>` : ''}
+    <div class="notice" style="margin-top:14px">Never share your password, verification code or handover code with anyone who contacts you outside the app.</div>
+  </div>${footer()}`;
+};
+
+function signInPrompt(message) {
+  return `<h2>Sign in needed</h2><div class="card" style="max-width:520px"><p>${esc(message)}</p>
+  <div class="actions"><a class="btn" href="#account">Sign in or create an account</a><a class="btn s" href="#dashboard">Go home</a></div></div>${footer()}`;
+}
+
+views.status = async () => {
+  let health = null;
+  try { health = await fetch('/api/health').then((r) => r.json()); } catch { /* ignore */ }
+  return `<h2>Build status</h2>
+  <div class="grid">
+    <div class="card"><b>Database</b><p class="mut">${health?.database ? 'Connected to PostgreSQL' : 'Not reachable'}</p></div>
+    <div class="card"><b>AI assistant</b><p class="mut">${health?.ai ? 'Groq configured on the server' : 'Not configured'}</p></div>
+    <div class="card"><b>Email</b><p class="mut">${health?.email ? 'SMTP configured' : 'SMTP not configured'}</p></div>
+    <div class="card"><b>Photo storage</b><p class="mut">${health?.storage ? 'Secure server storage ready' : 'Storage folder missing'}</p></div>
+  </div>
+  <div class="notice" style="margin-top:14px">This app uses PostgreSQL, server sessions, CSRF protection, bcrypt password hashing, role-based authorization and private photo routes. No web application is completely unhackable; independent security testing is still recommended before public launch.</div>
+  <h3 style="margin-top:24px">Original features kept</h3>
+  <p class="mut">Lost and found reporting · search · explainable matching · item details · claims · finder registration (now an account role) · admin overview · notifications · Groq AI assistant · AI photo description · voice input (text-only AI replies) · QR codes · email OTP · existing design and navigation.</p>
+  ${footer()}`;
+};
+
+views.assistant = async () => `<h2>Lost &amp; Found AI Assistant</h2>
+<p class="mut">Ask questions in English, Kannada, Hindi or another language. Voice input turns your speech into text; AI replies appear as written text only (never spoken aloud). AI never decides ownership or approves claims.</p>
+<div class="card" id="log" style="min-height:240px;max-height:55vh;overflow:auto;white-space:pre-wrap" aria-live="polite"></div>
+<form id="chatForm" class="row" style="margin-top:10px">
+ <div><label class="sr" for="chatInput">Message</label><input id="chatInput" maxlength="500" placeholder="Type your question..." required></div>
+ <div style="flex:0 0 auto;gap:6px;display:flex;align-items:center"><button type="button" class="voice-btn" data-action="voice" data-target="chatInput" aria-label="Voice input" id="assistantMic">🎤</button><span id="assistantVoiceStatus" class="mut small" style="margin-left:6px"></span><button class="btn">Send</button></div>
+</form>
+<div class="notice" style="margin-top:14px">Never send passwords, OTP codes or private verification answers to the AI assistant.</div>
+${footer()}`;
+
+views.privacy = async () => `<h2>Privacy policy</h2><div class="card">
+<p><b>What we store.</b> Your name, email, optional phone and city, reports you create, claims, messages, notifications, audit events and securely stored photos. Passwords are hashed with bcrypt and are never stored in plain text.</p>
+<p><b>What other users see.</b> Found-item listing details and photos while the item is active. Lost reports, private verification questions/answers, claim evidence, messages, email addresses, phone numbers and handover codes are restricted to authorized people.</p>
+<p><b>Photos.</b> Uploaded photos are re-encoded and served through an authorization check. Photos of lost items are private to the owner and staff. Remove personal documents from photos before uploading.</p>
+<p><b>AI.</b> The AI assistant receives your chat messages and public report summaries, never your password, OTP or private verification answers. The Groq API processes those messages on its servers. Do not type sensitive personal data into chat.</p>
+<p><b>Retention.</b> Notifications and audit logs are pruned according to the retention settings. Deleted accounts are anonymized and their reports archived. Administrators can run a retention cleanup.</p>
+<p><b>Your choices.</b> You can change notification preferences or delete your account from the Account page. For a copy of your data, contact the site administrator.</p>
+<p><b>Security.</b> We use HTTPS-ready secure cookies, CSRF protection, rate limiting, parameterized SQL queries and role checks. No system is completely secure; report problems to the administrator.</p>
+</div>${footer()}`;
+
+views.terms = async () => `<h2>Terms of use</h2><div class="card">
+<p><b>Honest reports.</b> Only report items you actually lost or found. Do not upload other people's private information or illegal content.</p>
+<p><b>Ownership is decided by people.</b> Match scores, AI replies and matching verification answers are indicators only. They are never proof of ownership and never approve a claim automatically. The finder or authorized staff make the final decision.</p>
+<p><b>Safe handovers.</b> Meet in a public place, bring proof of ownership if asked, and use the handover code. Never send money, share passwords or share your OTP. If someone pressures you, stop and report it.</p>
+<p><b>Accounts.</b> Keep your password private. You are responsible for activity on your account. Administrators may suspend accounts that abuse the service.</p>
+<p><b>Content.</b> You grant the service permission to store and display item reports and photos for the purpose of returning items. Remove personal documents from photos.</p>
+<p><b>No guarantee.</b> The service helps people connect but cannot guarantee that an item will be recovered. Use common sense and follow local law.</p>
+</div>${footer()}`;
+
+/* ============================================================
+   MY CLAIMS
+   ============================================================ */
+
+views.claims = async () => {
+  if (!state.me) return signInPrompt('Sign in to see your claims.');
+  const data = await api('/api/claims/mine');
+  const claims = data.claims || [];
+  return `<a href="#dashboard">Back</a>
+  <h2 style="margin-top:10px">My claims</h2>
+  <div class="tablewrap"><table><thead><tr><th>Item</th><th>Status</th><th>Answer match</th><th>Submitted</th><th></th></tr></thead><tbody>
+    ${claims.map((c) => `<tr>
+      <td>${esc(c.item?.name || 'Item')}<br><span class="mut small">${esc(c.item?.kind || '')}</span></td>
+      <td>${statusPill(c.status)}</td>
+      <td>${c.answerMatched === true ? 'yes' : c.answerMatched === false ? 'no' : 'not checked'} <span class="mut small">(indicator only)</span></td>
+      <td>${fmt(c.createdAt)}</td>
+      <td><a class="btn xs s" href="#claim/${esc(c.id)}">Open</a></td>
+    </tr>`).join('') || '<tr><td colspan="5" class="mut">No claims yet.</td></tr>'}
+  </tbody></table></div>
+  ${footer()}`;
+};
+
+/* ============================================================
+   MESSAGES
+   ============================================================ */
+
+views.messages = async () => {
+  if (!state.me) return signInPrompt('Sign in to see your messages.');
+  const data = await api('/api/claims/mine');
+  const claims = (data.claims || []).filter((c) => c.item);
+  return `<a href="#dashboard">Back</a>
+  <h2 style="margin-top:10px">Messages</h2>
+  <p class="mut small">Conversations on your claims. Only you, the other party and authorized staff can read them.</p>
+  <div class="tablewrap"><table><thead><tr><th>Item</th><th>Claim status</th><th>Last message</th><th></th></tr></thead><tbody>
+    ${claims.map((c) => `<tr>
+      <td>${esc(c.item?.name || 'Item')}</td>
+      <td>${statusPill(c.status)}</td>
+      <td class="mut small">Open the claim to read and send messages.</td>
+      <td><a class="btn xs s" href="#claim/${esc(c.id)}">Open conversation</a></td>
+    </tr>`).join('') || '<tr><td colspan="4" class="mut">No conversations yet.</td></tr>'}
+  </tbody></table></div>
+  ${footer()}`;
+};
+
+/* ============================================================
+   INVITE PEOPLE (website invitation QR)
+   ============================================================ */
+
+views.invite = async () => {
+  if (!state.me) return signInPrompt('Sign in to invite people.');
+  const qrUrl = state.config.appUrl || (location.origin);
+  return `<a href="#dashboard">Back</a>
+  <h2 style="margin-top:10px">Invite People</h2>
+  <p class="mut small">Share the Lost &amp; Found website with friends and colleagues. The QR code opens the app homepage only — no passwords, tokens or private data are inside.</p>
+  <div class="card">
+    <h3>Invitation QR code</h3>
+    <p class="mut small">Scan with any mobile phone camera to open the app.</p>
+    <div class="row tight" style="justify-content:center;gap:16px;margin-top:12px;flex-wrap:wrap">
+      <div>
+        <img id="inviteQr" src="/api/invite/qr" alt="Invitation QR code" width="260" height="260" style="border:1px solid var(--line);border-radius:12px;background:#fff;padding:8px">
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <button class="btn" id="dlInviteQrPage" type="button">Download QR code</button>
+        <button class="btn s" id="copyInviteLinkPage" type="button">Copy website link</button>
+        <button class="btn s" id="shareInviteLinkPage" type="button">Share website</button>
+      </div>
+    </div>
+    <p class="mut small" style="margin-top:10px;word-break:break-all">${esc(qrUrl)}</p>
+    <p class="mut small">Tip: on iPhone or Android, open the camera and point it at the QR code — a tap opens the website.</p>
+  </div>
+  ${footer()}`;
+};
+
+/* ============================================================
+   ADMIN DASHBOARD
+   ============================================================ */
+
+views.admin = async () => {
+  if (!state.me) return signInPrompt('Sign in with an administrator account.');
+  if (!isAdmin()) return `<h2>Admin</h2><div class="notice bad">This area is for administrators only.</div>${footer()}`;
+
+  const tab = state.adminTab;
+  const tabs = ['overview', 'users', 'reports', 'claims', 'organizations', 'audit'];
+  const tabBar = `<div class="tabs">${tabs.map((t) => `<button class="${tab === t ? 'on' : ''}" data-action="admin-tab" data-tab="${t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>`;
+  let body = '';
+
+  if (tab === 'overview') {
+    const a = await api('/api/admin/analytics');
+    const t = a.totals;
+    const max = Math.max(1, ...a.daily.map((d) => Math.max(d.lost, d.found)));
+    body = `<div class="grid">
+      <div class="card stat"><b>${t.lost_reports}</b>Lost reports</div>
+      <div class="card stat"><b>${t.found_reports}</b>Found reports</div>
+      <div class="card stat"><b>${t.successful_handovers}</b>Successful handovers</div>
+      <div class="card stat"><b>${t.items_returned}</b>Items returned</div>
+      <div class="card stat"><b>${t.pending_claims}</b>Pending claims</div>
+      <div class="card stat"><b>${t.approved_claims}</b>Approved claims</div>
+      <div class="card stat"><b>${t.verified_users}</b>Verified users</div>
+      <div class="card stat"><b>${t.organizations}</b>Organizations</div>
+    </div>
+    <div class="card" style="margin-top:14px"><h3>Last 14 days</h3><div class="chart">
+      ${a.daily.map((d) => `<div title="${d.day}: ${d.lost} lost, ${d.found} found"><i style="height:${Math.max(2, (d.found / max) * 90)}%;background:var(--pri)"></i><i style="height:${Math.max(2, (d.lost / max) * 90)}%;background:var(--amb)"></i><em>${fmtDay(d.day)}</em></div>`).join('')}
+    </div><p class="mut small">Teal: found reports. Amber: lost reports. Hover a bar for numbers.</p></div>
+    <div class="card" style="margin-top:14px"><h3>Export data</h3><div class="actions">
+      <a class="btn s" href="/api/admin/export?type=reports" download>Reports CSV</a>
+      <a class="btn s" href="/api/admin/export?type=claims" download>Claims CSV</a>
+      <a class="btn s" href="/api/admin/export?type=users" download>Users CSV</a>
+      <button class="btn s" data-action="retention-check">Retention dry run</button>
+      <button class="btn d" data-action="retention-run">Run retention cleanup</button>
+    </div><p class="mut small" id="retentionResult"></p></div>`;
+  } else if (tab === 'users') {
+    const q = state.adminQ || '';
+    const data = await api(`/api/admin/users?q=${encodeURIComponent(q)}&limit=100`);
+    const orgs = await api('/api/admin/organizations').then((r) => r.organizations).catch(() => []);
+    const editUser = state.adminUserEdit ? data.users.find((u) => u.id === state.adminUserEdit) : null;
+    body = `<form class="row" id="adminUserSearch" style="margin-bottom:12px"><div><label class="sr" for="adminQ">Search users</label><input id="adminQ" value="${esc(q)}" placeholder="Search name or email"></div><div style="flex:0 0 auto"><button class="btn s">Search</button></div></form>
+    <div class="tablewrap"><table><thead><tr><th>User</th><th>Roles</th><th>Organization</th><th>Status</th><th>Created</th><th></th></tr></thead><tbody>
+    ${data.users.map((u) => `<tr><td><b>${esc(u.full_name)}</b><br><span class="mut small">${esc(u.email)}</span></td><td>${u.roles.map((r) => `<span class="tag">${esc(r)}</span>`).join('')}</td><td>${esc(u.org_name || '—')}</td><td>${u.status === 'active' ? '<span class="tag ok">active</span>' : `<span class="tag bad">${esc(u.status)}</span>`}${u.email_verified_at ? '' : '<br><span class="tag am">unverified</span>'}</td><td>${fmt(u.created_at)}</td><td><button class="btn xs s" data-action="edit-user" data-id="${esc(u.id)}">Edit</button></td></tr>`).join('') || '<tr><td colspan="6" class="mut">No users found.</td></tr>'}
+    </tbody></table></div>
+    ${editUser ? `<form class="card" id="adminUserForm" data-id="${esc(editUser.id)}" style="margin-top:14px"><h3>Edit ${esc(editUser.full_name)}</h3>
+      <p class="mut small">${esc(editUser.email)}</p>
+      <div class="row"><div><label for="auStatus">Account status</label><select id="auStatus"><option value="active" ${editUser.status === 'active' ? 'selected' : ''}>active</option><option value="suspended" ${editUser.status === 'suspended' ? 'selected' : ''}>suspended</option></select></div>
+      <div><label for="auOrg">Organization</label><select id="auOrg"><option value="">No organization</option>${orgs.map((o) => `<option value="${esc(o.id)}" ${editUser.org_id === o.id ? 'selected' : ''}>${esc(o.name)}</option>`).join('')}</select></div></div>
+      <label>Roles</label>
+      ${['user', 'finder', 'administrator', 'org_staff'].map((r) => `<label><input type="checkbox" class="auRole" value="${r}" ${editUser.roles.includes(r) ? 'checked' : ''}> ${r}</label>`).join('')}
+      <div class="actions"><button class="btn">Save user</button><button class="btn s" type="button" data-action="cancel-edit-user">Cancel</button>${editUser.email_verified_at ? '' : `<button class="btn s" type="button" data-action="verify-user" data-id="${esc(editUser.id)}">Mark email verified</button>`}</div>
+    </form>` : ''}`;
+  } else if (tab === 'reports') {
+    const data = await api('/api/admin/reports?limit=100');
+    body = `<div class="tablewrap"><table><thead><tr><th>Report</th><th>Kind</th><th>Status</th><th>Reporter</th><th>Location</th><th>Created</th><th></th></tr></thead><tbody>
+    ${data.reports.map((r) => `<tr><td><b>${esc(r.name)}</b><br><span class="mut small">${esc(r.category)}</span></td><td>${esc(r.kind)}</td><td>${statusPill(r.status)}</td><td>${esc(r.reporterEmail || '—')}</td><td>${esc(r.location || '—')}</td><td>${fmt(r.createdAt)}</td><td><a class="btn xs s" href="#item/${esc(r.id)}">Open</a> <button class="btn xs d" data-action="delete-item" data-id="${esc(r.id)}">Delete</button></td></tr>`).join('') || '<tr><td colspan="7" class="mut">No reports.</td></tr>'}
+    </tbody></table></div>`;
+  } else if (tab === 'claims') {
+    const data = await api('/api/admin/claims?limit=100');
+    body = `<div class="tablewrap"><table><thead><tr><th>Item</th><th>Claimant</th><th>Status</th><th>Answer match</th><th>Submitted</th><th></th></tr></thead><tbody>
+    ${data.claims.map((c) => `<tr><td>${esc(c.item?.name || '—')}</td><td>${esc(c.claimantName || '—')}<br><span class="mut small">${esc(c.claimantEmail || '')}</span></td><td>${statusPill(c.status)}</td><td>${c.answerMatched === true ? 'yes' : c.answerMatched === false ? 'no' : '—'}</td><td>${fmt(c.createdAt)}</td><td><a class="btn xs s" href="#claim/${esc(c.id)}">Open</a>${c.status === 'submitted' ? ` <button class="btn xs" data-action="approve-claim" data-id="${esc(c.id)}">Approve</button> <button class="btn xs d" data-action="reject-claim" data-id="${esc(c.id)}">Reject</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="mut">No claims.</td></tr>'}
+    </tbody></table></div>`;
+  } else if (tab === 'organizations') {
+    const data = await api('/api/admin/organizations');
+    body = `<form class="card" id="orgForm"><h3>Create an organization</h3>
+      <div class="row"><div><label for="orgName">Name</label><input id="orgName" required maxlength="120"></div>
+      <div><label for="orgKind">Type</label><select id="orgKind"><option value="college">College</option><option value="company">Company</option><option value="campus">Campus</option><option value="public">Public place</option><option value="other">Other</option></select></div></div>
+      <div class="row"><div><label for="orgCity">City</label><input id="orgCity" maxlength="80"></div><div><label for="orgDomain">Email domain</label><input id="orgDomain" maxlength="120" placeholder="college.edu"></div></div>
+      <button class="btn" style="margin-top:12px">Create organization</button>
+    </form>
+    <div class="tablewrap" style="margin-top:14px"><table><thead><tr><th>Name</th><th>Type</th><th>City</th><th>Members</th><th>Reports</th><th></th></tr></thead><tbody>
+    ${data.organizations.map((o) => `<tr><td>${esc(o.name)}</td><td>${esc(o.kind)}</td><td>${esc(o.city || '—')}</td><td>${o.member_count}</td><td>${o.report_count}</td><td><button class="btn xs d" data-action="delete-org" data-id="${esc(o.id)}">Delete</button></td></tr>`).join('') || '<tr><td colspan="6" class="mut">No organizations yet.</td></tr>'}
+    </tbody></table></div>
+    <p class="mut small">To make someone organization staff, edit the user, choose the organization and tick the org_staff role. Staff can see and review reports assigned to their organization.</p>`;
+  } else {
+    const data = await api('/api/admin/audit?limit=150');
+    body = `<div class="tablewrap"><table><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Entity</th><th>IP</th></tr></thead><tbody>
+    ${data.logs.map((l) => `<tr><td>${fmt(l.created_at)}</td><td>${esc(l.actor_name || 'system')}<br><span class="mut small">${esc(l.actor_email || '')}</span></td><td>${esc(l.action)}</td><td>${esc(l.entity_type || '')}${l.entity_id ? '<br><span class="mut small code">' + esc(String(l.entity_id).slice(0, 20)) + '</span>' : ''}</td><td>${esc(l.ip || '—')}</td></tr>`).join('') || '<tr><td colspan="5" class="mut">No audit events.</td></tr>'}
+    </tbody></table></div>`;
+  }
+
+  return `<h2>Admin dashboard</h2>${tabBar}${body}${footer()}`;
+};
+
+/* ============================================================
+   PHOTO + MAP HELPERS
+   ============================================================ */
+
+function img(file) {
+  return new Promise((resolve, reject) => {
+    if (!file) return resolve('');
+    const reader = new FileReader();
+    reader.onload = () => {
+      const image = new Image();
+      image.onload = () => {
+        const canvas = document.createElement('canvas');
+        const scale = Math.min(900 / image.width, 900 / image.height, 1);
+        canvas.width = Math.max(1, image.width * scale);
+        canvas.height = Math.max(1, image.height * scale);
+        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', 0.78));
+      };
+      image.onerror = reject;
+      image.src = reader.result;
+    };
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+}
+
+function loadLeaflet() {
+  if (window.L) return Promise.resolve(window.L);
+  if (state.leaflet) return state.leaflet;
+  state.leaflet = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+    script.crossOrigin = '';
+    script.onload = () => resolve(window.L);
+    script.onerror = () => reject(new Error('Map library unavailable'));
+    document.head.append(script);
+  });
+  return state.leaflet;
+}
+
+async function mapPicker(containerId, latId, lngId) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  try {
+    const L = await loadLeaflet();
+    const latEl = document.getElementById(latId);
+    const lngEl = document.getElementById(lngId);
+    const lat = Number(latEl.value) || 12.9716;
+    const lng = Number(lngEl.value) || 77.5946;
+    const map = L.map(el).setView([lat, lng], latEl.value ? 15 : 12);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+    let marker = latEl.value ? L.marker([lat, lng]).addTo(map) : null;
+    map.on('click', (e) => {
+      latEl.value = e.latlng.lat.toFixed(6);
+      lngEl.value = e.latlng.lng.toFixed(6);
+      if (marker) marker.setLatLng(e.latlng);
+      else marker = L.marker(e.latlng).addTo(map);
+    });
+    setTimeout(() => map.invalidateSize(), 120);
+  } catch {
+    el.innerHTML = '<p class="mut small" style="padding:16px">Map is unavailable (offline or blocked). You can still type the location.</p>';
+  }
+}
+
+async function mapShow(containerId, lat, lng, label) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  try {
+    const L = await loadLeaflet();
+    const map = L.map(el).setView([lat, lng], 15);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
+    L.marker([lat, lng]).addTo(map).bindPopup(esc(label || 'Reported location'));
+    setTimeout(() => map.invalidateSize(), 120);
+  } catch {
+    el.innerHTML = '<p class="mut small" style="padding:16px">Map unavailable.</p>';
+  }
+}
+
+/* ============================================================
+   VOICE + AI ASSISTANT (preserved from the original app)
+   ============================================================ */
+
+let voiceListening = false;
+let activeRecognition = null;
+
+/* TEXT-ONLY AI responses. Automatic speech synthesis is disabled. The
+   assistant never reads replies aloud. Voice input (speech-to-text) still works. */
+
+function startVoice(inputId) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { toast('Voice typing is not supported. Please use Chrome or Edge.'); return; }
+  if (activeRecognition) { stopVoice(); }
+
+  const rec = new SR();
+  activeRecognition = rec;
+  voiceListening = true;
+  rec.lang = 'en-IN';
+  rec.interimResults = true;
+  rec.maxAlternatives = 1;
+
+  const btn = document.getElementById('micDock') || document.querySelector('[data-action="voice"]');
+  if (btn) btn.textContent = '🎧 Listening…';
+  if (btn) btn.classList.add('listening');
+
+  rec.onresult = (e) => {
+    const transcript = Array.from(e.results)
+      .map((r) => r[0].transcript)
+      .join(' ');
+    const input = document.getElementById(inputId);
+    if (input) {
+      input.value = transcript;
+      input.focus();
+    }
+  };
+
+  rec.onend = () => {
+    voiceListening = false;
+    activeRecognition = null;
+    const btn = document.getElementById('micDock') || document.querySelector('[data-action="voice"]');
+    if (btn) { btn.textContent = '🎤'; btn.classList.remove('listening'); }
+  };
+
+  rec.onerror = () => {
+    voiceListening = false;
+    activeRecognition = null;
+    const btn = document.getElementById('micDock') || document.querySelector('[data-action="voice"]');
+    if (btn) { btn.textContent = '🎤'; btn.classList.remove('listening'); }
+    toast('Microphone error. Please allow microphone access.');
+  };
+
+  try { rec.start(); } catch { voiceListening = false; activeRecognition = null; toast('Could not start microphone. Try again.'); }
+}
+
+function stopVoice() {
+  if (activeRecognition) {
+    try { activeRecognition.stop(); } catch { /* ignore */ }
+    activeRecognition = null;
+  }
+  voiceListening = false;
+  const btn = document.getElementById('micDock') || document.querySelector('[data-action="voice"]');
+  if (btn) { btn.textContent = '🎤'; btn.classList.remove('listening'); }
+}
+
+function toggleVoice() {
+  // Kept for backwards compatibility: voice input is always available.
+  // Automatic speech output is disabled and never re-enabled here.
+  if (voiceListening) stopVoice();
+  toast(voiceListening ? 'Listening…' : 'Voice input ready (text-only responses).');
+}
+
+function paintChat() {
+  const html = state.chat.map((x) => `<p><b>${x.role === 'user' ? 'You' : 'Assistant'}:</b> ${esc(x.content)}</p>`).join('');
+  ['log', 'plog'].forEach((id) => {
+    const box = document.getElementById(id);
+    if (box) {
+      if (id === 'plog' && !state.chat.length) return;
+      box.innerHTML = html;
+      box.scrollTop = box.scrollHeight;
+    }
+  });
+}
+
+async function ask(message) {
+  const m = String(message || '').trim();
+  if (!m) return;
+  state.chat.push({ role: 'user', content: m });
+  state.chat.push({ role: 'assistant', content: 'Thinking...' });
+  paintChat();
+
+  const answer = state.chat[state.chat.length - 1];
+  try {
+    const context = {
+      application: 'Lost & Found Application',
+      reports: await publicItemSummary()
+    };
+    const data = await api('/api/chat', {
+      method: 'POST',
+      body: {
+        messages: state.chat.slice(0, -1).slice(-10).map((x) => ({ role: x.role, content: x.content })),
+        context
+      }
+    });
+    answer.content = data.reply || 'I could not generate a reply.';
+    paintChat();
+  } catch (error) {
+    answer.content = error.message || 'Sorry, the AI server is unavailable.';
+    paintChat();
+    console.error(error);
+  }
+}
+
+/* ============================================================
+   NOTIFICATIONS (real-time via SSE, polling fallback)
+   ============================================================ */
+
+function connectSSE() {
+  if (!state.me) return;
+  if (state.sse) state.sse.close();
+  try {
+    const es = new EventSource('/api/events');
+    state.sse = es;
+    es.addEventListener('notification', (e) => {
+      try {
+        const n = JSON.parse(e.data);
+        state.unread += 1;
+        state.notifications.unshift(n);
+        toast(n.title);
+        if (routeParts().page === 'alerts') render();
+        nav();
+      } catch { /* ignore */ }
+    });
+    es.addEventListener('message', (e) => {
+      if (routeParts().page === 'claim') refreshMessages();
+    });
+    es.onerror = () => { /* EventSource reconnects automatically */ };
+  } catch { /* SSE unsupported */ }
+}
+
+function closeSSE() {
+  if (state.sse) { state.sse.close(); state.sse = null; }
+}
+
+async function refreshMessages() {
+  const { page, id } = routeParts();
+  if (page !== 'claim' || !id) return;
+  try {
+    const data = await api(`/api/claims/${encodeURIComponent(id)}/messages`);
+    const box = document.getElementById('msgBox');
+    if (!box) return;
+    box.innerHTML = data.messages.length
+      ? data.messages.map((m) => `<div class="msg ${m.senderId === state.me?.id ? 'me' : ''}"><span class="who">${esc(m.senderName || 'User')} · ${fmt(m.createdAt)}</span>${esc(m.body)}</div>`).join('')
+      : '<p class="mut small">No messages yet.</p>';
+    box.scrollTop = box.scrollHeight;
+  } catch { /* ignore */ }
+}
+
+/* ============================================================
+   LOCAL DATA MIGRATION
+   ============================================================ */
+
+function oldData() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(OLD_KEY));
+    if (!parsed?.items?.length) return null;
+    return parsed;
+  } catch { return null; }
+}
+function hasOldData() { return Boolean(oldData()) && localStorage.getItem(MIGRATED_KEY) !== 'yes'; }
+
+async function importOldData(showToast = true) {
+  const data = oldData();
+  if (!data) return;
+  const result = await api('/api/migrate/local', {
+    method: 'POST',
+    body: { items: data.items || [], claims: data.claims || [] }
+  });
+  localStorage.setItem(MIGRATED_KEY, 'yes');
+  localStorage.setItem(OLD_KEY + '.backup', JSON.stringify(data));
+  if (showToast) toast(`Imported ${result.items} report(s) and ${result.claims} claim(s).`);
+  return result;
+}
+
+/* ============================================================
+   ROUTER + BINDINGS
+   ============================================================ */
+
+async function render() {
+  applyTheme();
+  nav();
+  const seq = ++state.renderSeq;
+  if (state.claimPoll) { clearInterval(state.claimPoll); state.claimPoll = null; }
+  const { page, id } = routeParts();
+  const app = $('#app');
+  app.innerHTML = '<div class="skeleton" style="height:120px;margin-bottom:14px"></div><div class="skeleton" style="height:220px"></div>';
+
+  try {
+    const view = views[page] || views.dashboard;
+    const html = await view(id);
+    if (seq !== state.renderSeq) return;
+    app.innerHTML = html;
+    nav();
+    await bind(page, id);
+    paintChat();
+  } catch (err) {
+    if (seq !== state.renderSeq) return;
+    console.error(err);
+    app.innerHTML = `<div class="card"><h2>Could not load this page</h2><p class="mut">${esc(err.message || 'Unknown error')}</p><div class="actions"><button class="btn" onclick="render()">Try again</button><a class="btn s" href="#dashboard">Go home</a></div></div>`;
+  }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  $('#app').classList.add('ready');
+  observeReveals();
+}
+
+let io = null;
+function observeReveals() {
+  if (!('IntersectionObserver' in window)) { $$('.reveal').forEach((el) => el.classList.add('show')); return; }
+  if (!io) {
+    io = new IntersectionObserver((entries) => {
+      entries.forEach((ent) => { if (ent.isIntersecting) { ent.target.classList.add('show'); io.unobserve(ent.target); } });
+    }, { threshold: 0.12 });
+  }
+  $$('.reveal:not(.show)').forEach((el) => io.observe(el));
+}
+
+async function bind(page, id) {
+  /* ---- auth ---- */
+  const loginForm = $('#loginForm');
+  if (loginForm) loginForm.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const data = await api('/api/auth/login', {
+        method: 'POST',
+        body: { email: $('#loginEmail').value.trim(), password: $('#loginPass').value }
+      });
+      state.me = data.user;
+      await refreshMe();
+      connectSSE();
+      toast('Signed in.');
+      location.hash = '#dashboard';
+      render();
+    } catch (err) {
+      if (err.data?.needsVerification) {
+        state.pending = { email: err.data.email, mode: 'register' };
+        toast('Verify your email first. Request a code if needed.');
+        render();
+      } else toast(err.message);
+    }
+  };
+
+  const registerForm = $('#registerForm');
+  if (registerForm) registerForm.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const data = await api('/api/auth/register', {
+        method: 'POST',
+        body: {
+          fullName: $('#regName').value.trim(),
+          email: $('#regEmail').value.trim(),
+          password: $('#regPass').value,
+          phone: $('#regPhone').value.trim(),
+          city: $('#regCity').value.trim()
+        }
+      });
+      state.pending = { email: data.email, mode: 'register', devCode: data.devCode };
+      toast('Verification code sent.');
+      render();
+    } catch (err) { toast(err.message); }
+  };
+
+  const verifyForm = $('#verifyForm');
+  if (verifyForm) verifyForm.onsubmit = async (e) => {
+    e.preventDefault();
+    const p = state.pending;
+    if (!p) return;
+    try {
+      if (p.mode === 'reset') {
+        const newPassword = $('#resetpass').value;
+        await api('/api/auth/password/reset', {
+          method: 'POST',
+          body: { email: p.email, code: $('#otp').value.trim(), newPassword }
+        });
+        state.pending = null;
+        state.authTab = 'login';
+        toast('Password reset. Please sign in.');
+        render();
+      } else {
+        const data = await api('/api/auth/verify', { method: 'POST', body: { email: p.email, code: $('#otp').value.trim() } });
+        state.me = data.user;
+        state.pending = null;
+        await refreshMe();
+        connectSSE();
+        toast('Email verified. Welcome!');
+        location.hash = '#dashboard';
+        render();
+      }
+    } catch (err) { toast(err.message); }
+  };
+
+  const forgotForm = $('#forgotForm');
+  if (forgotForm) forgotForm.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const data = await api('/api/auth/password/forgot', { method: 'POST', body: { email: $('#forgotEmail').value.trim() } });
+      state.pending = { email: $('#forgotEmail').value.trim(), mode: 'reset', devCode: data.devCode };
+      state.forgot = false;
+      toast(data.message || 'If that email has an account, a code was sent.');
+      render();
+    } catch (err) { toast(err.message); }
+  };
+
+  /* ---- profile / account ---- */
+  const profileForm = $('#profileForm');
+  if (profileForm) profileForm.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const data = await api('/api/auth/me', {
+        method: 'PATCH',
+        body: { fullName: $('#pname').value.trim(), phone: $('#pphone').value.trim(), city: $('#pcity').value.trim() }
+      });
+      state.me = data.user;
+      toast('Profile saved.');
+      render();
+    } catch (err) { toast(err.message); }
+  };
+
+  const prefsForm = $('#prefsForm');
+  if (prefsForm) prefsForm.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const data = await api('/api/auth/me', {
+        method: 'PATCH',
+        body: {
+          notificationPrefs: {
+            matches: $('#pmatch').checked,
+            claims: $('#pclaim').checked,
+            status: $('#pstatus').checked,
+            handovers: $('#phandover').checked,
+            email: $('#pemail').checked
+          }
+        }
+      });
+      state.me = data.user;
+      toast('Preferences saved.');
+    } catch (err) { toast(err.message); }
+  };
+
+  const passwordForm = $('#passwordForm');
+  if (passwordForm) passwordForm.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api('/api/auth/password/change', {
+        method: 'POST',
+        body: { currentPassword: $('#curpass').value, newPassword: $('#newpass').value }
+      });
+      toast('Password changed.');
+      passwordForm.reset();
+    } catch (err) { toast(err.message); }
+  };
+
+  const deleteForm = $('#deleteForm');
+  if (deleteForm) deleteForm.onsubmit = async (e) => {
+    e.preventDefault();
+    if (!$('#delconfirm').checked) return toast('Tick the confirmation box first.');
+    if (!confirm('Delete your account permanently? Your reports will be archived and personal data removed.')) return;
+    try {
+      await api('/api/auth/me', { method: 'DELETE', body: { password: $('#delpass').value } });
+      state.me = null;
+      state.csrf = '';
+      closeSSE();
+      await refreshMe();
+      toast('Account deleted.');
+      location.hash = '#dashboard';
+      render();
+    } catch (err) { toast(err.message); }
+  };
+
+  /* ---- reports ---- */
+  const lostForm = $('#lostForm');
+  if (lostForm) {
+    lostForm.onsubmit = async (e) => {
+      e.preventDefault();
+      const button = lostForm.querySelector('button[type=submit],button:not([type])');
+      if (button) button.disabled = true;
+      try {
+        const data = await api('/api/items', {
+          method: 'POST',
+          body: {
+            kind: 'lost',
+            name: $('#ln').value.trim(),
+            category: $('#lcat').value,
+            brand: $('#lbr').value.trim(),
+            color: $('#lcol').value.trim(),
+            description: $('#ld').value.trim(),
+            location: $('#llo').value.trim(),
+            occurredAt: new Date($('#lw').value).toISOString(),
+            hiddenFeature: $('#lhid').value.trim(),
+            lat: $('#llat').value ? Number($('#llat').value) : null,
+            lng: $('#llng').value ? Number($('#llng').value) : null
+          }
+        });
+        toast('Lost item reported. Checking matches...');
+        location.hash = '#matches/' + data.item.id;
+      } catch (err) { toast(err.message); if (button) button.disabled = false; }
+    };
+    mapPicker('lostMap', 'llat', 'llng');
+  }
+
+  const foundForm = $('#foundForm');
+  if (foundForm) {
+    let photoData = '';
+    const describePhoto = async (file) => {
+      if (!file) return;
+      const statusEl = $('#fphs');
+      if (statusEl) statusEl.textContent = 'AI is describing your photo...';
+      try {
+        photoData = await img(file);
+        const preview = $('#fpreview');
+        if (preview) { preview.src = photoData; preview.hidden = false; }
+        const data = await api('/api/describe', { method: 'POST', body: { image: photoData } });
+        if ($('#fd')) $('#fd').value = data.description || '';
+        if (statusEl) statusEl.textContent = 'AI photo description completed!';
+      } catch (err) {
+        if (statusEl) statusEl.textContent = 'Could not describe the photo. You can type the description yourself.';
+        console.error(err);
+      }
+    };
+    $('#fph').onchange = () => describePhoto($('#fph').files[0]);
+    $('#fcam').onchange = () => describePhoto($('#fcam').files[0]);
+
+    foundForm.onsubmit = async (e) => {
+      e.preventDefault();
+      const button = foundForm.querySelector('button[type=submit],button:not([type])');
+      if (button) button.disabled = true;
+      try {
+        const file = $('#fph').files[0] || $('#fcam').files[0];
+        if (file && !photoData) photoData = await img(file);
+        const data = await api('/api/items', {
+          method: 'POST',
+          body: {
+            kind: 'found',
+            name: $('#fn').value.trim(),
+            category: $('#fcat').value,
+            brand: $('#fbr').value.trim(),
+            color: $('#fcol').value.trim(),
+            description: $('#fd').value.trim(),
+            location: $('#flo').value.trim(),
+            occurredAt: new Date($('#fw').value).toISOString(),
+            storageLocation: $('#fst').value.trim(),
+            verificationQuestion: $('#fq').value.trim(),
+            verificationAnswer: $('#fa').value.trim(),
+            lat: $('#flat').value ? Number($('#flat').value) : null,
+            lng: $('#flng').value ? Number($('#flng').value) : null,
+            photo: photoData
+          }
+        });
+        toast('Found item published.');
+        location.hash = '#item/' + data.item.id;
+      } catch (err) { toast(err.message); if (button) button.disabled = false; }
+    };
+    mapPicker('foundMap', 'flat', 'flng');
+  }
+
+  const claimForm = $('#claimForm');
+  if (claimForm) claimForm.onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = claimForm.querySelector('button');
+    if (btn) { btn.disabled = true; btn.textContent = 'Submitting…'; }
+    try {
+      const data = await api(`/api/items/${encodeURIComponent(id)}/claims`, {
+        method: 'POST',
+        body: { answer: $('#cans').value.trim(), evidence: $('#cev').value.trim() }
+      });
+      toast(data.answerMatched ? 'Claim submitted. The answer matched, but a human must still approve.' : 'Claim submitted for human review.');
+      location.hash = '#claim/' + data.claim.id;
+    } catch (err) {
+      if (btn) { btn.disabled = false; btn.textContent = 'Submit claim for review'; }
+      let hint = err.message;
+      if (err.status === 409 && /already submitted/i.test(err.message)) hint = 'You already have a claim on this item.';
+      else if (err.status === 409 && /not open/i.test(err.message)) hint = 'This item is no longer accepting claims.';
+      else if (err.status === 400 && /you reported/i.test(err.message)) hint = 'You cannot claim an item you reported yourself.';
+      else if (err.status === 400 && /private question/i.test(err.message)) hint = 'Please answer the finder\'s private question.';
+      else if (err.status === 400 && /Sample/i.test(err.message)) hint = 'Sample items cannot be claimed.';
+      else if (err.status === 404) hint = 'Item not found.';
+      toast(hint);
+    }
+  };
+
+  const editItemForm = $('#editItemForm');
+  if (editItemForm) editItemForm.onsubmit = async (e) => {
+    e.preventDefault();
+    const body = {
+      name: $('#en').value.trim(),
+      category: $('#ecat').value,
+      brand: $('#ebr').value.trim(),
+      color: $('#ecol').value.trim(),
+      description: $('#ed').value.trim(),
+      location: $('#elo').value.trim(),
+      status: $('#est').value
+    };
+    if ($('#eq')) body.verificationQuestion = $('#eq').value.trim();
+    if ($('#ea') && $('#ea').value.trim()) body.verificationAnswer = $('#ea').value.trim();
+    try {
+      await api(`/api/items/${encodeURIComponent(id)}`, { method: 'PATCH', body });
+      toast('Report updated.');
+      render();
+    } catch (err) { toast(err.message); }
+  };
+
+  /* ---- search ---- */
+  const searchForm = $('#searchForm');
+  if (searchForm) {
+    const q = $('#sq');
+    const c = $('#sc');
+    q.oninput = () => { sessionStorage.setItem('findback.q', q.value); };
+    searchForm.onsubmit = (e) => {
+      e.preventDefault();
+      sessionStorage.setItem('findback.q', q.value);
+      sessionStorage.setItem('findback.c', c.value);
+      render();
+    };
+    c.onchange = () => {
+      sessionStorage.setItem('findback.q', q.value);
+      sessionStorage.setItem('findback.c', c.value);
+      render();
+    };
+  }
+
+  /* ---- claim page ---- */
+  const msgForm = $('#msgForm');
+  if (msgForm) msgForm.onsubmit = async (e) => {
+    e.preventDefault();
+    const body = $('#msgBody').value.trim();
+    if (!body) return;
+    try {
+      await api(`/api/claims/${encodeURIComponent(id)}/messages`, { method: 'POST', body: { body } });
+      $('#msgBody').value = '';
+      await refreshMessages();
+    } catch (err) { toast(err.message); }
+  };
+
+  const scheduleForm = $('#scheduleForm');
+  if (scheduleForm) scheduleForm.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api(`/api/claims/${encodeURIComponent(id)}/handover`, {
+        method: 'PATCH',
+        body: {
+          scheduledAt: $('#hwhen').value ? new Date($('#hwhen').value).toISOString() : null,
+          location: $('#hwhere').value.trim()
+        }
+      });
+      toast('Handover details saved.');
+      render();
+    } catch (err) { toast(err.message); }
+  };
+
+  const completeForm = $('#completeForm');
+  if (completeForm) completeForm.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api(`/api/claims/${encodeURIComponent(id)}/handover/complete`, {
+        method: 'POST',
+        body: { code: $('#hcode').value.trim() }
+      });
+      toast('Handover complete. Item marked returned.');
+      render();
+    } catch (err) { toast(err.message); }
+  };
+
+  const proofForm = $('#proofForm');
+  if (proofForm) proofForm.onsubmit = async (e) => {
+    e.preventDefault();
+    const file = $('#proofPhoto').files[0];
+    if (!file) return toast('Choose a photo to upload.');
+    const button = proofForm.querySelector('button[type=submit]');
+    if (button) { button.disabled = true; button.textContent = 'Uploading…'; }
+    try {
+      const form = new FormData();
+      form.append('photo', file);
+      const data = await api(`/api/claims/${encodeURIComponent(id)}/handover/photo-proof`, {
+        method: 'POST',
+        body: form
+      });
+      $('#proofResult').innerHTML = '';
+      toast(data.message || 'Photo proof submitted.');
+      render();
+    } catch (err) {
+      $('#proofResult').textContent = err.message || 'Upload failed.';
+      if (button) { button.disabled = false; button.textContent = 'Upload Photo Proof'; }
+    }
+  };
+
+  if (page === 'claim') {
+    state.claimPoll = setInterval(refreshMessages, 8000);
+  }
+
+  /* ---- admin forms ---- */
+  const adminUserSearch = $('#adminUserSearch');
+  if (adminUserSearch) adminUserSearch.onsubmit = (e) => {
+    e.preventDefault();
+    state.adminQ = $('#adminQ').value.trim();
+    render();
+  };
+
+  const adminUserForm = $('#adminUserForm');
+  if (adminUserForm) adminUserForm.onsubmit = async (e) => {
+    e.preventDefault();
+    const roles = $$('.auRole:checked').map((x) => x.value);
+    try {
+      await api(`/api/admin/users/${encodeURIComponent(adminUserForm.dataset.id)}`, {
+        method: 'PATCH',
+        body: {
+          status: $('#auStatus').value,
+          orgId: $('#auOrg').value || null,
+          roles
+        }
+      });
+      state.adminUserEdit = null;
+      toast('User updated.');
+      render();
+    } catch (err) { toast(err.message); }
+  };
+
+  const orgForm = $('#orgForm');
+  if (orgForm) orgForm.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api('/api/admin/organizations', {
+        method: 'POST',
+        body: { name: $('#orgName').value.trim(), kind: $('#orgKind').value, city: $('#orgCity').value.trim(), domain: $('#orgDomain').value.trim() }
+      });
+      toast('Organization created.');
+      render();
+    } catch (err) { toast(err.message); }
+  };
+
+  /* ---- assistant ---- */
+  const chatForm = $('#chatForm');
+  if (chatForm) chatForm.onsubmit = (e) => {
+    e.preventDefault();
+    const input = $('#chatInput');
+    const m = input.value.trim();
+    if (!m) return;
+    input.value = '';
+    ask(m);
+  };
+
+  /* ---- maps on item page ---- */
+  const item = state.items.find((x) => x.id === id);
+  if (page === 'item' && $('#itemMap')) {
+    try {
+      const itemData = await api(`/api/items/${encodeURIComponent(id)}`);
+      if (itemData.item.lat != null && itemData.item.lng != null) {
+        mapShow('itemMap', itemData.item.lat, itemData.item.lng, itemData.item.location);
+      }
+    } catch { /* ignore */ }
+  }
+
+  /* ---- action buttons ---- */
+  document.querySelectorAll('[data-action]').forEach((button) => {
+    button.onclick = async (e) => {
+      e.preventDefault();
+      const action = button.dataset.action;
+      const targetId = button.dataset.id;
+      try {
+        if (action === 'logout') {
+          await api('/api/auth/logout', { method: 'POST' });
+          state.me = null;
+          state.csrf = '';
+          state.chat = [];
+          closeSSE();
+          await refreshMe();
+          toast('Signed out.');
+          location.hash = '#dashboard';
+          render();
+        } else if (action === 'auth-tab') {
+          state.authTab = button.dataset.tab;
+          state.forgot = false;
+          render();
+        } else if (action === 'forgot') {
+          state.forgot = !state.forgot;
+          render();
+        } else if (action === 'cancel-pending') {
+          state.pending = null;
+          render();
+        } else if (action === 'resend-code') {
+          const p = state.pending;
+          if (!p) return;
+          const data = await api('/api/auth/resend', { method: 'POST', body: { email: p.email, purpose: p.mode === 'reset' ? 'reset' : 'register' } });
+          if (data.devCode) state.pending.devCode = data.devCode;
+          toast(data.devCode ? 'Development code: ' + data.devCode : 'A new code was sent.');
+          render();
+        } else if (action === 'delete-item') {
+          if (!confirm('Delete this report? This cannot be undone.')) return;
+          await api(`/api/items/${encodeURIComponent(targetId)}`, { method: 'DELETE' });
+          toast('Report deleted.');
+          location.hash = '#mine';
+          render();
+        } else if (action === 'toggle-reaction') {
+          const itemId = button.dataset.item;
+          const reaction = button.dataset.reaction;
+          let data;
+          if (reaction === 'none') {
+            data = await api(`/api/items/${encodeURIComponent(itemId)}/reaction`, { method: 'DELETE' });
+          } else if (reaction === 'like') {
+            data = await api(`/api/items/${encodeURIComponent(itemId)}/like`, { method: 'POST' });
+          } else if (reaction === 'dislike') {
+            data = await api(`/api/items/${encodeURIComponent(itemId)}/dislike`, { method: 'POST' });
+          }
+          if (data && data.reactions) toast('Reaction updated.');
+          render();
+        } else if (action === 'read-all') {
+          await api('/api/notifications/read', { method: 'POST', body: {} });
+          state.unread = 0;
+          toast('All notifications marked read.');
+          render();
+        } else if (action === 'read-notification') {
+          await api('/api/notifications/read', { method: 'POST', body: { ids: [Number(targetId)] } });
+          state.unread = Math.max(0, state.unread - 1);
+          render();
+        } else if (action === 'delete-notification') {
+          await api(`/api/notifications/${encodeURIComponent(targetId)}`, { method: 'DELETE' });
+          render();
+        } else if (action === 'approve-claim' || action === 'reject-claim') {
+          const noteInput = $('#reviewNote');
+          const note = noteInput ? noteInput.value.trim() : '';
+          if (!confirm(action === 'approve-claim' ? 'Approve this claim? A handover code will be created. This is a human decision.' : 'Reject this claim?')) return;
+          const data = await api(`/api/claims/${encodeURIComponent(targetId)}/review`, {
+            method: 'PATCH',
+            body: { decision: action === 'approve-claim' ? 'approve' : 'reject', note }
+          });
+          toast(data.handoverCode ? 'Claim approved. Handover code: ' + data.handoverCode : 'Claim rejected.');
+          render();
+        } else if (action === 'admin-tab') {
+          state.adminTab = button.dataset.tab;
+          state.adminUserEdit = null;
+          render();
+        } else if (action === 'edit-user') {
+          state.adminUserEdit = targetId;
+          render();
+        } else if (action === 'cancel-edit-user') {
+          state.adminUserEdit = null;
+          render();
+        } else if (action === 'verify-user') {
+          await api(`/api/admin/users/${encodeURIComponent(targetId)}/verify`, { method: 'POST' });
+          toast('Email marked verified.');
+          render();
+        } else if (action === 'delete-org') {
+          if (!confirm('Delete this organization? Users and reports will be unlinked, not deleted.')) return;
+          await api(`/api/admin/organizations/${encodeURIComponent(targetId)}`, { method: 'DELETE' });
+          toast('Organization deleted.');
+          render();
+        } else if (action === 'retention-check' || action === 'retention-run') {
+          if (action === 'retention-run' && !confirm('Permanently delete old archived reports, notifications and audit events? This cannot be undone.')) return;
+          const data = await api(`/api/admin/retention/cleanup${action === 'retention-run' ? '?execute=true' : ''}`, { method: 'POST' });
+          const el = $('#retentionResult');
+          if (el) el.textContent = `Archived reports: ${data.wouldDelete.archivedReports}, notifications: ${data.wouldDelete.notifications}, old audit events: ${data.wouldDelete.auditEventsOlderThan730Days}. ${data.message}`;
+          toast(data.message);
+        } else if (action === 'migrate-local') {
+          await importOldData();
+          render();
+        } else if (action === 'dlInviteQr' || action === 'dlInviteQrPage') {
+          const img = $('#dashboardInviteQr') || $('#inviteQr');
+          if (img) {
+            const link = document.createElement('a');
+            link.href = img.src;
+            link.download = 'invite-qr.png';
+            link.click();
+            toast('QR code downloaded.');
+          }
+        } else if (action === 'copyInviteLink' || action === 'copyInviteLinkPage') {
+          const qrUrl = state.config.appUrl || (location.origin);
+          try {
+            await navigator.clipboard.writeText(qrUrl);
+            toast('Website link copied.');
+          } catch {
+            toast('Could not copy link.');
+          }
+        } else if (action === 'shareInviteLink' || action === 'shareInviteLinkPage') {
+          const qrUrl = state.config.appUrl || (location.origin);
+          try {
+            if (navigator.share) {
+              await navigator.share({ title: 'Lost & Found Application', text: 'Join the Lost & Found network', url: qrUrl });
+            } else {
+              await navigator.clipboard.writeText(qrUrl);
+              toast('Link copied to clipboard.');
+            }
+          } catch {
+            toast('Could not share link.');
+          }
+        } else if (action === 'voice') {
+          startVoice(button.dataset.target || 'chatInput');
+        } else if (action === 'toggle-voice') {
+          toggleVoice();
+        }
+      } catch (err) { toast(err.message); }
+    };
+  });
+}
+
+/* ============================================================
+   BOOT
+   ============================================================ */
+
+window.addEventListener('hashchange', render);
+
+document.addEventListener('DOMContentLoaded', async () => {
+  applyTheme();
+  await refreshMe();
+  nav();
+  connectSSE();
+  state.booted = true;
+
+  // Import old localStorage data once, but only for a signed-in user.
+  // The old object is kept as a backup key, never deleted.
+  if (state.me && hasOldData()) {
+    try {
+      const result = await importOldData(false);
+      if (result.items || result.claims) toast(`Imported ${result.items} old report(s) and ${result.claims} claim(s). Your browser backup was kept.`);
+    } catch (err) { console.error('Old data import failed:', err); }
+  }
+
+  render();
+
+  $('#fab').onclick = () => $('#dock').classList.toggle('open');
+  $('#closeDock').onclick = () => $('#dock').classList.remove('open');
+  $('#dockVoice').onclick = toggleVoice;
+  $('#micDock').onclick = () => startVoice('pcm');
+  $('#pcb').onsubmit = (e) => {
+    e.preventDefault();
+    const input = $('#pcm');
+    const m = input.value.trim();
+    if (!m) return;
+    input.value = '';
+    ask(m);
+  };
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  }
+});
+</script>
+</body>
+</html>
